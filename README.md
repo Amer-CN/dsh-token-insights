@@ -8,7 +8,7 @@
 
 [![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&size=19&pause=1200&color=1D5FD0&center=true&vCenter=true&width=620&lines=%E5%85%A8%E5%8E%86%E5%8F%B2%E4%BC%9A%E8%AF%9D%E6%9C%AC%E5%9C%B0%E6%89%AB%E6%8F%8F%EF%BC%8C%E4%B8%80%E7%9C%BC%E7%9C%8B%E6%87%82%20Token%20%E8%8A%B1%E5%9C%A8%E5%93%AA;%E7%94%A8%E9%87%8F%E8%B6%8B%E5%8A%BF%20%C3%97%20%E6%A8%A1%E5%9E%8B%E4%BB%AA%E8%A1%A8%E7%9B%98%20%C3%97%20%E6%B4%BB%E8%B7%83%E7%83%AD%E5%8A%9B%E5%9B%BE;%E7%BA%AF%E6%9C%AC%E5%9C%B0%E7%BB%9F%E8%AE%A1%20%C2%B7%20%E4%B8%8D%E4%B8%8A%E4%BC%A0%20%C2%B7%20%E9%9B%B6%E5%9B%BE%E8%A1%A8%E5%BA%93%E4%BE%9D%E8%B5%96)](https://git.io/typing-svg)
 
-[![Version](https://img.shields.io/badge/Version-v0.3.0-1D5FD0?style=for-the-badge)](#-版本历史)
+[![Version](https://img.shields.io/badge/Version-v0.4.0-1D5FD0?style=for-the-badge)](#-版本历史)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0E7C86?style=for-the-badge)](#-安装)
 [![图表](https://img.shields.io/badge/图表-手写SVG-F59E0B?style=for-the-badge)](#-设计与实现)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](#-许可与致谢)
@@ -53,8 +53,8 @@ dsh plugin --profile web add github:Amer-CN/zcode-usage-stats
 
 > 如明确要安装 npm registry 版本，命令为 `dsh plugin --profile web add zcode-usage-stats`，但截至 2026-12-20 它会解析到旧版 0.1.2。GitHub 源安装对应市场索引/仓库 commit。要求 DSH `>= 0.2.1-rc.1`；声明范围与实测范围不同，见[兼容性](#-兼容性)。
 >
-> 截至 2026-12-20，npm 官方 registry 仅有 `0.1.0` / `0.1.2`，`latest = 0.1.2`；GitHub 市场索引中的 0.2.0 / 0.3.0 使用固定 Git commit，不是 npm 版本。要装当前源码请使用 GitHub 源。
-> 国内镜像可能晚于 npm 官方源同步；切换 registry 只会影响 npm 上已有的 0.1.0 / 0.1.2，不会得到 GitHub-only 的 0.3.0。
+> 截至 2026-12-20 的 registry 核对，npm 官方仅有 `0.1.0` / `0.1.2`，`latest = 0.1.2`；本次 `v0.4.0` 发布到 GitHub tag 和市场索引，没有发布 npm。市场索引中的 0.2.0 / 0.3.0 / 0.4.0 使用固定 Git commit。要装新版请使用 GitHub 源。
+> 国内镜像可能晚于 npm 官方源同步；切换 registry 不会得到仅在 GitHub 发布的 0.4.0。
 
 安装后重启 DSH 进程，**左侧栏 → 使用统计** 即可打开（设置页里不再有这个分区）。
 
@@ -72,12 +72,12 @@ https://raw.githubusercontent.com/Amer-CN/zcode-usage-stats/main/plugin-market.j
 
 4. 搜索 `zcode-usage-stats` 并安装
 
-> 如果没有「发现」标签页，可使用上面的 GitHub 源安装。仓库索引中 0.3.0 和 0.2.0 指向固定 Git commit，0.1.2 才来自 npm 官方源；按 npm 包名安装仍会得到 npm `latest`，不等同于 GitHub 版本。
+> 如果没有「发现」标签页，可使用上面的 GitHub 源安装。仓库索引中 0.4.0、0.3.0 和 0.2.0 指向固定 Git commit，0.1.2 才来自 npm 官方源；按 npm 包名安装仍会得到 npm `latest`，不等同于 GitHub 版本。
 
 ## 🚀 使用
 
 - 左侧栏点「使用统计」打开整页；再点一次别的会话就回到对话。
-- 本地开发版的「卡册」按模型家族累计实际用量，已接入 DeepSeek、Claude、GPT 与 Kimi 五级卡面。Claude Opus、Sonnet、Haiku 共用一张「大小姐」，Kimi 与 Moonshot 共用一张「Kimi娘」；满足门槛后可手动逐级从 N 升到 UR，已获得的卡面可在历史查看器中回看。没有该家族的用量时不会凭空发卡。本地源码接入不等于已公开发版或运行中的宿主已重新加载。
+- `v0.4.0` 的「卡册」按模型家族累计实际用量，已接入 DeepSeek、Claude、GPT 与 Kimi 五级卡面。Claude Opus、Sonnet、Haiku 共用一张「大小姐」，Kimi 与 Moonshot 共用一张「Kimi娘」；满足门槛后可手动逐级从 N 升到 UR，已获得的卡面可在历史查看器中回看。没有该家族的用量时不会凭空发卡。**卡册仍是阶段功能：部分卡面尚未完成，部分设备可能卡顿，后续继续优化；统计页不以卡册完工作为更新前提。** GitHub 发布不等于运行中的宿主已升级，安装后仍须重启并重新加载客户端。
 - 「卡册 → 模型归属」使用[本地模型品牌目录](docs/model-vendor-catalog.md)自动识别 MiniMax、Agnes、蚂蚁百灵 Ling 等系列，兼容中转前后缀、中文标签和连写型号。匿名模型可以单独指定。切到「全部模型」可查看自动识别结果或手动纠正，已有的手动选择优先。
 - 顶部切换时间范围；默认选中**「今天」**，之后的选择会保存在本地，关闭再打开仍沿用上次范围（自定义区间也会恢复起止日期）；存储不可用或内容无效时安全回退到今天。**「全部」**显示自使用以来的所有数据。
 - 趋势图悬停查看各模型分项，点击图例显隐对应模型。
@@ -86,7 +86,7 @@ https://raw.githubusercontent.com/Amer-CN/zcode-usage-stats/main/plugin-market.j
 - 从任一方向再选一行，都能看到同一组会话和所选模型的用量，每页 50 条。「查看明细」展开输入、输出、缓存读、缓存写和缓存命中率。会话优先显示 DSH 标题，缺失时依次回退到标签、稳定 ID 和「未知会话」。有稳定 ID 时可点名称复制。
 - 「返回」逐级回到上一层。「清除筛选」、切换维度或更改日期范围会回到总榜。刷新发布新快照后，当前榜单从新快照第一页读取。
 - 每次打开面板都会发起一次增量刷新：先显示上次完整快照，并在右下角提示「正在获取最新统计数据… / 当前显示上次结果」，每 1.2 秒查询扫描结果；未变化的会话文件按 revision 复用，变化或需要重新核验的来源才重新解析。成功发布后更新快照并移除提示；失败时保留已有贡献并披露 `partial` / 警告，不把失败说成已获最新完整数据。手动点击顶部**「刷新」**使用同一流程；首次安装尚无结果时显示骨架与扫描进度。页面保持打开且本轮结束后，不持续定时扫描。
-- 页脚显示当前版本（如 `v0.3.0`）。仓库打了新 tag 之后，侧栏图标会出现小圆点、页脚出现「vX.Y.Z 可用」：
+- 页脚显示当前版本（如 `v0.4.0`）。仓库打了新 tag 之后，侧栏图标会出现小圆点、页脚出现「vX.Y.Z 可用」：
   **「复制更新指令」**复制出一句话（「我的 DSH 里装了 zcode-usage-stats 插件，帮我把它更新到 vX.Y.Z…」），
   贴给 DSH 里的 AI 让它帮你升即可。本插件不做一键更新。
 
