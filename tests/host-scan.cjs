@@ -1141,7 +1141,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
     fetchCount += 1;
     return {
       ok: true,
-      json: async () => [{ name: "v0.1.4" }, { name: "v0.2.1-rc.2" }, { name: "v0.2.0" }, { name: "nightly" }],
+      json: async () => [{ name: "dsh-token-insights-v0.1.4" }, { name: "dsh-token-insights-v0.2.1-rc.2" }, { name: "dsh-token-insights-v0.2.0" }, { name: "nightly" }, { name: "v9.9.9" }],
     };
   };
   const v1 = makeRes();
@@ -1162,8 +1162,8 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 
   // API 被限流（未登录配额按 IP 算）→ 退到 tags.atom，同一次请求内换源
   const ATOM = `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom"><title>Tags from zcode-usage-stats</title>
-<entry><title>v0.2.1</title></entry><entry><title>v0.2.0</title></entry></feed>`;
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Tags from dsh-token-insights</title>
+<entry><title>dsh-token-insights-v0.2.1</title></entry><entry><title>dsh-token-insights-v0.2.0</title></entry><entry><title>zcode-usage-stats-v9.9.9</title></entry></feed>`;
   let atomHits = 0;
   globalThis.fetch = async (url) => {
     if (String(url).includes("api.github.com")) return { ok: false, status: 403, json: async () => ({}) };

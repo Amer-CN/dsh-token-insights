@@ -41,7 +41,7 @@ fsp.readFile = async (filename, ...args) => {
     diskReadStarted();
     await diskGate;
     diskReadConsumed();
-    return JSON.stringify({ checkedAt: 1, latest: '0.1.0', error: null, source: 'tags-atom' });
+    return JSON.stringify({ identity: 'dsh-token-insights|Amer-CN/dsh-token-insights|dsh-token-insights-v', checkedAt: 1, latest: '0.1.0', error: null, source: 'tags-atom' });
   }
   const result = await originalReadFile(filename, ...args);
   if (String(filename).endsWith('/package.json')) announceSelfVersion();
@@ -58,7 +58,7 @@ syncBuiltinESMExports();
 global.fetch = async () => {
   fetches += 1;
   if (offline) throw new Error('synthetic offline');
-  return { ok: true, json: async () => [{ name: 'v9.9.9' }] };
+  return { ok: true, json: async () => [{ name: 'dsh-token-insights-v9.9.9' }, { name: 'v9.9.9' }] };
 };
 
 function response() {

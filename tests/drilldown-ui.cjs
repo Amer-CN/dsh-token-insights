@@ -1098,7 +1098,28 @@ test("testDateRangeChangeResetsDrilldown", async () => {
 });
 
 // ── Task 3：记住并校验日期范围 ──────────────────────────────
-const RANGE_STORAGE_KEY = "zcode-usage-stats:range:v1";
+const RANGE_STORAGE_KEY = "dsh-token-insights:range:v1";
+const LEGACY_RANGE_STORAGE_KEY = "zcode-usage-stats:range:v1";
+
+test("testBrandRenameReadsLegacyRangeAndMirrorsAcceptedChangesForDowngrade", async () => {
+  const h = createHarness();
+  h.storage.setItem(LEGACY_RANGE_STORAGE_KEY, JSON.stringify({ id: "yesterday" }));
+  h.storage.setItem(RANGE_STORAGE_KEY, JSON.stringify({ id: "today" }));
+  await h.mount();
+  assert.deepEqual(activeTabs(h), ["昨天"], "legacy package setting is authoritative during the bridge window");
+  await h.click("近 7 天");
+  const expected = JSON.stringify({ id: "last7" });
+  assert.equal(h.storage.getItem(LEGACY_RANGE_STORAGE_KEY), expected, "old package must observe the current range after downgrade");
+  assert.equal(h.storage.getItem(RANGE_STORAGE_KEY), expected, "new namespace remains mirrored");
+});
+
+test("testBrandRenameFallsBackToValidNewRangeIfLegacyValueIsMalformed", async () => {
+  const h = createHarness();
+  h.storage.setItem(LEGACY_RANGE_STORAGE_KEY, "{");
+  h.storage.setItem(RANGE_STORAGE_KEY, JSON.stringify({ id: "last30" }));
+  await h.mount();
+  assert.deepEqual(activeTabs(h), ["近 30 天"], "a valid new value survives a corrupt legacy entry");
+});
 
 test("testEmptyStorageSelectsToday", async () => {
   const h = createHarness();

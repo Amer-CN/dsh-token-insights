@@ -1,4 +1,4 @@
-# zcode-usage-stats
+# dsh-token-insights
 
 <!-- impeccable:product-schema 1 -->
 

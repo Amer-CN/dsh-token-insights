@@ -1,4 +1,4 @@
-# zcode-usage-stats(仿zcode的使用统计):把本插件 insert 进 DSH Loader entries
+# dsh-token-insights：保留 usage-stats 稳定入口，替换外部包名。
 - insert:
   - id: usage-stats
-    name: zcode-usage-stats
+    name: dsh-token-insights

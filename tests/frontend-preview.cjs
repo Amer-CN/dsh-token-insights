@@ -92,7 +92,7 @@ function createPreviewServer(reactDir) {
       window.fixture=${JSON.stringify(fixture)};
       window.errors=[];window.addEventListener('error',event=>errors.push(event.message));
       document.body.toggleAttribute('data-ds-dark-theme',new URLSearchParams(location.search).get('theme')==='dark');
-      localStorage.setItem('zcode-usage-stats:range:v1',JSON.stringify({id:'last30'}));
+      localStorage.setItem('dsh-token-insights:range:v1',JSON.stringify({id:'last30'}));
       window.upgradeFails=false;window.summaryEmpty=false;window.summaryCards=null;window.summaryReads=0;const localFetch=window.fetch.bind(window);
       window.fetch=async(url,options={})=>{
         let body,status=200;

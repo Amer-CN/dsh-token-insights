@@ -1,0 +1,93 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const root = path.join(__dirname, '..');
+
+function run(command, args, cwd) {
+  const result = spawnSync(command, args, { cwd, encoding: 'utf8', windowsHide: true });
+  if (result.error || result.status !== 0) {
+    throw new Error(`${command} ${args.join(' ')} failed (${result.status}): ${result.error?.message || result.stderr}`);
+  }
+  return result.stdout.trim();
+}
+
+function makeFixture(name) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-token-release-'));
+  fs.mkdirSync(path.join(directory, 'scripts'));
+  fs.mkdirSync(path.join(directory, 'locale'));
+  for (const file of ['release.mjs', 'release-core.mjs']) {
+    fs.copyFileSync(path.join(root, 'scripts', file), path.join(directory, 'scripts', file));
+  }
+  fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name, version: '0.4.0', engines: { dsh: '>=0.2.1-rc.1' } }) + '\n');
+  fs.writeFileSync(path.join(directory, 'plugin-market.json'), '{"plugins":[]}\n');
+  fs.writeFileSync(path.join(directory, 'locale', 'zh.json'), '{"meta":{"title":"用量洞察","description":"本地用量"}}\n');
+  fs.writeFileSync(path.join(directory, 'locale', 'en.json'), '{"meta":{"title":"Token Insights","description":"Local usage"}}\n');
+  return directory;
+}
+
+function initFixture(directory, oldTag) {
+  run('git', ['init', '--initial-branch=main'], directory);
+  run('git', ['config', 'user.name', 'Release Test'], directory);
+  run('git', ['config', 'user.email', 'release-test@example.invalid'], directory);
+  run('git', ['add', '.'], directory);
+  run('git', ['commit', '-m', 'fixture'], directory);
+  run('git', ['tag', '-a', oldTag, '-m', oldTag], directory);
+}
+
+function dryRun(directory, version) {
+  const result = spawnSync(process.execPath, [path.join(directory, 'scripts', 'release.mjs'), version, '--dry-run'], {
+    cwd: directory, encoding: 'utf8', windowsHide: true,
+  });
+  return { ...result, output: `${result.stdout || ''}${result.stderr || ''}` };
+}
+
+for (const [name, priorTag, targetVersion, expectedTag] of [
+  ['dsh-token-insights', 'v0.4.0', '0.4.0', 'dsh-token-insights-v0.4.0'],
+  ['zcode-usage-stats', 'v0.4.0', '0.4.1', 'v0.4.1'],
+]) {
+  const directory = makeFixture(name);
+  try {
+    initFixture(directory, priorTag);
+    const beforeManifest = fs.readFileSync(path.join(directory, 'package.json'), 'utf8');
+    const beforeMarket = fs.readFileSync(path.join(directory, 'plugin-market.json'), 'utf8');
+    const result = dryRun(directory, targetVersion);
+    assert.equal(result.status, 0, `${name} first/release dry-run accepts the other package line; ${result.output}`);
+    assert.match(result.output, new RegExp(`git tag -a ${expectedTag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    assert.doesNotMatch(result.output, /git tag -a v0\.4\.0/);
+    assert.equal(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'), beforeManifest, 'dry-run leaves package version unchanged');
+    assert.equal(fs.readFileSync(path.join(directory, 'plugin-market.json'), 'utf8'), beforeMarket, 'dry-run leaves market unchanged');
+    assert.deepEqual(run('git', ['tag', '--list'], directory).split(/\r?\n/), [priorTag], 'dry-run creates no tag');
+    assert.equal(run('git', ['status', '--porcelain'], directory), '', 'dry-run leaves a clean worktree');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const releaseDirectory = makeFixture('dsh-token-insights');
+try {
+  const historical = { name: 'zcode-usage-stats', versions: [
+    { version: '0.4.0', source: { type: 'git', commit: 'f0aeccc0719fa5df5c834af22672f3d155e39da4' } },
+  ] };
+  fs.writeFileSync(path.join(releaseDirectory, 'plugin-market.json'), JSON.stringify({ plugins: [historical] }) + '\n');
+  initFixture(releaseDirectory, 'v0.4.0');
+  const codeCommit = run('git', ['rev-parse', 'HEAD'], releaseDirectory);
+  const result = spawnSync(process.execPath, [path.join(releaseDirectory, 'scripts', 'release.mjs'), '0.4.0', '--skip-tests'], {
+    cwd: releaseDirectory, encoding: 'utf8', windowsHide: true,
+  });
+  const output = `${result.stdout || ''}${result.stderr || ''}`;
+  assert.equal(result.status, 0, `local first-brand release operation completes without network; ${output}`);
+  const market = JSON.parse(fs.readFileSync(path.join(releaseDirectory, 'plugin-market.json'), 'utf8'));
+  assert.deepEqual(market.plugins[0].versions, historical.versions, 'real first-release path preserves old package market history');
+  assert.equal(market.plugins[1].name, 'dsh-token-insights');
+  assert.equal(market.plugins[1].versions[0].source.commit, codeCommit, 'market installs the tested source commit, not the later index commit');
+  assert.equal(run('git', ['rev-parse', 'refs/tags/v0.4.0^{}'], releaseDirectory), codeCommit, 'the old package tag remains unchanged');
+  assert.equal(run('git', ['rev-parse', 'refs/tags/dsh-token-insights-v0.4.0^{}'], releaseDirectory), run('git', ['rev-parse', 'HEAD'], releaseDirectory));
+  assert.match(output, /git push origin dsh-token-insights-v0\.4\.0/);
+  assert.equal(run('git', ['status', '--porcelain'], releaseDirectory), '', 'local release commits and tags form a clean candidate');
+} finally {
+  fs.rmSync(releaseDirectory, { recursive: true, force: true });
+}
+
+console.log('release-plan: PASS (dry-run non-mutation + full local first release, old history and tag preserved)');

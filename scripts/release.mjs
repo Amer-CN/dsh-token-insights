@@ -10,12 +10,12 @@
 // 脚本不动远端：最后把 push 命令打出来，由人确认后执行。
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isNewBrandFirstRelease, releaseTagFor, upsertMarketPluginVersion } from "./release-core.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO_URL = "https://github.com/Amer-CN/zcode-usage-stats.git";
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const skipTests = args.includes("--skip-tests");
@@ -66,11 +66,14 @@ if (!version) fail("用法：node scripts/release.mjs <x.y.z> [--dry-run] [--ski
 const branch = git("rev-parse", "--abbrev-ref", "HEAD");
 if (branch !== "main") fail(`当前在 ${branch} 分支，发版只允许在 main 上做`);
 if (git("status", "--porcelain")) fail("工作区不干净，先提交或 stash（避免把半成品打进 release）");
-if (git("tag", "--list", `v${version}`)) fail(`tag v${version} 已存在，换个版本号`);
 
 const pkg = readJson("package.json");
 const previous = pkg.version;
-if (previous === version) fail(`package.json 已经是 ${version}，版本号没变`);
+const tag = releaseTagFor(pkg.name, version);
+const firstBrandRelease = isNewBrandFirstRelease(pkg, version);
+if (git("tag", "--list", tag)) fail(`tag ${tag} 已存在，换个版本号或检查是否已经发过`);
+if (previous === version && !firstBrandRelease) fail(`package.json 已经是 ${version}，版本号没变`);
+if (previous !== version && firstBrandRelease) fail(`新品牌首发状态与目标版本不一致：manifest=${previous}, requested=${version}`);
 
 console.log(`\n发版 ${previous} → ${version}${dryRun ? "（dry-run，不改仓库）" : ""}\n`);
 
@@ -99,41 +102,40 @@ if (skipTests) {
 }
 
 // ---- 3. 版本号 + release commit ----
-step(`package.json：${previous} → ${version}`);
-step(`git commit「release: v${version}」`);
 let sha = "（dry-run 未生成）";
-if (!dryRun) {
-  pkg.version = version;
-  writeJson("package.json", pkg);
-  git("add", "package.json");
-  git("commit", "-m", `release: v${version}`);
-  sha = git("rev-parse", "HEAD");
+if (firstBrandRelease) {
+  step(`新品牌首发：复用已集成的 ${pkg.name}@${version} commit（不伪造另一版本提交）`);
+  if (!dryRun) sha = git("rev-parse", "HEAD");
+} else {
+  step(`package.json：${previous} → ${version}`);
+  step(`git commit「release: ${pkg.name} v${version}」`);
+  if (!dryRun) {
+    pkg.version = version;
+    writeJson("package.json", pkg);
+    git("add", "package.json");
+    git("commit", "-m", `release: ${pkg.name} v${version}`);
+    sha = git("rev-parse", "HEAD");
+  }
 }
 
 // ---- 4. 市场索引（必须指向 release commit，否则「发现」里装到旧代码） ----
-step(`plugin-market.json：新增 ${version}（git 源 → ${dryRun ? "xxxxxxx" : sha.slice(0, 7)}）`);
-step(`git commit「chore: 市场索引 v${version}」`);
+step(`plugin-market.json：更新 ${pkg.name} ${version}（git 源 → ${dryRun ? "xxxxxxx" : sha.slice(0, 7)}）`);
+step(`git commit「chore: 市场索引 ${pkg.name} v${version}」`);
 if (!dryRun) {
   const market = readJson("plugin-market.json");
-  const plugin = market.plugins.find((item) => item.name === "zcode-usage-stats") || market.plugins[0];
-  const entry = {
-    version,
-    publishTimestamp: Math.floor(Date.now() / 1000),
-    source: { type: "git", url: REPO_URL, commit: sha },
-    engines: { dsh: (pkg.engines && pkg.engines.dsh) || ">=0.2.1-rc.1" },
-  };
-  plugin.versions = [entry, ...(plugin.versions || []).filter((item) => item.version !== version)];
+  upsertMarketPluginVersion(market, { packageJson: pkg, version, commit: sha,
+    timestamp: Math.floor(Date.now() / 1000), zh: readJson("locale/zh.json"), en: readJson("locale/en.json") });
   writeJson("plugin-market.json", market);
   git("add", "plugin-market.json");
-  git("commit", "-m", `chore: 市场索引 v${version} 指向 ${sha.slice(0, 7)}`);
+  git("commit", "-m", `chore: 市场索引 ${pkg.name} v${version} 指向 ${sha.slice(0, 7)}`);
 }
 
 // ---- 5. tag ----
-step(`git tag -a v${version}`);
-if (!dryRun) git("tag", "-a", `v${version}`, "-m", `v${version}`);
+step(`git tag -a ${tag}`);
+if (!dryRun) git("tag", "-a", tag, "-m", tag);
 
 // ---- 6. 交给人工推送 ----
 console.log(`\n${dryRun ? "dry-run 结束，什么都没改。" : "本地已就绪，检查无误后推送："}\n`);
 console.log(`  git push origin main`);
-console.log(`  git push origin v${version}`);
-console.log(`\n更新检查读的是 tag —— 只推 main 不推 tag，已装用户就永远看不到这一版。\n`);
+console.log(`  git push origin ${tag}`);
+console.log(`\n更新检查读的是 package-specific tag —— 只推 main 不推 tag，已装用户就永远看不到这一版。\n`);

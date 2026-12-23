@@ -1,5 +1,5 @@
 ---
-name: zcode-usage-stats
+name: dsh-token-insights
 description: 模型中立的用量工作台与收藏档案
 colors:
   canvas: "#FFFFFF"
@@ -73,10 +73,10 @@ components:
     padding: "22px 28px 26px"
 ---
 
-# Design System: zcode-usage-stats
+# Design System: dsh-token-insights
 
 <!-- impeccable:design-map -->
-Name: zcode-usage-stats
+Name: dsh-token-insights
 Colors: primary: accent #4176E6; neutral: canvas #FFFFFF; primary: action-fill #3D6FD8; neutral: dark-canvas #232324
 Fonts: -apple-system (headline)
 Spacing: small 8px, medium 16px, section 24px, gallery 28px

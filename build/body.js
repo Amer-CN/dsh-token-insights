@@ -3,7 +3,7 @@
 // 图表：日历点阵 / 堆叠柱 / 刻度环，配色与排版自研
 // 关键：按实测容器宽度 1:1 出图，不做 viewBox 缩放（缩放会让小字号变成看不见）
 window.__ModuleLoader__.load({
-	id: "zcode-usage-stats",
+	id: "dsh-token-insights",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -15,7 +15,9 @@ window.__ModuleLoader__.load({
 
 		// 侧栏入口 id 与 main 整页 key 必须同名（DSH 的全局面板契约）
 		const PLUGIN_ID = "dsh-usage-stats";
-		const REPO = "Amer-CN/zcode-usage-stats";
+		const PACKAGE_NAME = "dsh-token-insights";
+		const LEGACY_BRIDGE = false;
+		const REPO = "Amer-CN/dsh-token-insights";
 		const REPO_URL = "https://github.com/" + REPO;
 
 		// ---------- 格式化 ----------
@@ -158,7 +160,8 @@ window.__ModuleLoader__.load({
 		const rnd = (i, k) => Math.abs(((i * 73856093) ^ (k * 19349663)) % 1000) / 1000;
 
 		// ---------- 时间范围 ----------
-		const RANGE_STORAGE_KEY = "zcode-usage-stats:range:v1";
+		const LEGACY_RANGE_STORAGE_KEY = "zcode-usage-stats:range:v1";
+		const RANGE_STORAGE_KEY = "dsh-token-insights:range:v1";
 		const RANGES = [
 			{ id: "today", label: "今天", build: (now) => [rangeKeyOf(now.getFullYear(), now.getMonth() + 1, now.getDate())] },
 			{ id: "yesterday", label: "昨天", build: (now) => { const d = new Date(now); d.setDate(now.getDate() - 1); return [rangeKeyOf(d.getFullYear(), d.getMonth() + 1, d.getDate())]; } },
@@ -184,20 +187,41 @@ window.__ModuleLoader__.load({
 			}
 			return RANGES.some((item) => item.id === value.id) ? { id: value.id } : null;
 		}
-		function readStoredRange() {
-			try {
-				if (typeof localStorage === "undefined") return { id: "today" };
-				const stored = localStorage.getItem(RANGE_STORAGE_KEY);
-				return stored ? (validateRange(JSON.parse(stored)) || { id: "today" }) : { id: "today" };
-			} catch {
-				return { id: "today" };
+		function readCompatibleStorage(keys, parse) {
+			let storage;
+			try { storage = localStorage; } catch { return null; }
+			if (typeof storage === "undefined" || storage === null) return null;
+			for (const key of keys) {
+				try {
+					const raw = storage.getItem(key);
+					if (raw === null) continue;
+					const value = parse(raw);
+					if (value !== null && value !== undefined) return value;
+				} catch {
+					// 一个 key 损坏或存储读取被拒绝时，仍试下一个命名空间。
+				}
 			}
+			return null;
+		}
+		function writeCompatibleStorage(keys, value) {
+			let storage;
+			try { storage = localStorage; } catch { return; }
+			if (typeof storage === "undefined" || storage === null) return;
+			for (const key of keys) {
+				try { storage.setItem(key, value); } catch { /* 镜像 key 可独立失败，不阻断 UI */ }
+			}
+		}
+		function readStoredRange() {
+			const stored = readCompatibleStorage([LEGACY_RANGE_STORAGE_KEY, RANGE_STORAGE_KEY], (raw) => {
+				try { return validateRange(JSON.parse(raw)); } catch { return null; }
+			});
+			return stored || { id: "today" };
 		}
 		function storeRange(range) {
 			const value = validateRange(range);
 			if (!value) return;
 			try {
-				if (typeof localStorage !== "undefined") localStorage.setItem(RANGE_STORAGE_KEY, JSON.stringify(value));
+				writeCompatibleStorage([LEGACY_RANGE_STORAGE_KEY, RANGE_STORAGE_KEY], JSON.stringify(value));
 			} catch {
 				// 隐私模式 / 存储配额拒绝时静默降级：本次切换仍然有效。
 			}
@@ -286,7 +310,7 @@ window.__ModuleLoader__.load({
 
 		function SidebarIcon() {
 			const info = useVersionInfo();
-			return element(IconStats, { showUpdate: info?.updateAvailable });
+			return element(IconStats, { showUpdate: LEGACY_BRIDGE || info?.updateAvailable });
 		}
 
 		const CSS = `__CSS__`;
@@ -1291,7 +1315,9 @@ window.__ModuleLoader__.load({
 				mounted.current = true;
 				return () => { mounted.current = false; copySeq.current += 1; };
 			}, []);
-			const text = info.prompt || "";
+			const text = LEGACY_BRIDGE
+				? "用量统计插件已更名为 dsh-token-insights。请先停用并移除 zcode-usage-stats，再安装 dsh-token-insights；不要同时启用两份插件。统计账本、卡册等级和历史记录保存在当前 profile。新包市场页：https://github.com/Amer-CN/dsh-token-insights"
+				: info.prompt || "";
 			const copy = async () => {
 				const seq = ++copySeq.current;
 				try {
@@ -1313,17 +1339,17 @@ window.__ModuleLoader__.load({
 					if (mounted.current && seq === copySeq.current) setCopied(false);
 				}
 			};
-			return element("div", { className: "ust-update", role: "status" },
+			return element("div", { className: "ust-update" + (LEGACY_BRIDGE ? " ust-migration-banner" : ""), role: "status" },
 				element("div", { className: "ust-update-body" },
 					element("div", { className: "ust-update-head" },
-						element("strong", null, "v" + info.latest + " 可用"),
-						element("span", { className: "ust-update-sub" }, "当前 v" + info.current + " · 复制这句丢给 DSH 里的 AI 就能更新"),
+						LEGACY_BRIDGE ? element("strong", null, "插件名称已更新") : element("strong", null, "v" + info.latest + " 可用"),
+						element("span", { className: "ust-update-sub" }, LEGACY_BRIDGE ? "请迁移到 dsh-token-insights；避免同时启用旧包和新包" : "当前 v" + info.current + " · 复制这句丢给 DSH 里的 AI 就能更新"),
 					),
 					element("code", { className: "ust-update-prompt" }, text),
-					element("a", { className: "ust-update-link", href: info.url || REPO_URL, target: "_blank", rel: "noopener noreferrer" }, "查看仓库"),
+					element("a", { className: "ust-update-link", href: LEGACY_BRIDGE ? "https://github.com/Amer-CN/dsh-token-insights" : info.url || REPO_URL, target: "_blank", rel: "noopener noreferrer" }, LEGACY_BRIDGE ? "打开新包主页" : "查看仓库"),
 				),
-				element("button", { className: "ust-btn ust-btn--primary", type: "button", onClick: copy, title: "复制更新指令" },
-					copied ? "已复制" : "复制更新指令"),
+				element("button", { className: "ust-btn ust-btn--primary", type: "button", onClick: copy, title: LEGACY_BRIDGE ? "复制迁移说明" : "复制更新指令" },
+					copied ? "已复制" : LEGACY_BRIDGE ? "复制迁移说明" : "复制更新指令"),
 			);
 		}
 
@@ -1667,7 +1693,8 @@ window.__ModuleLoader__.load({
 					filtered.length > limit ? element("button", { type: "button", className: "ust-btn", onClick: () => setLimit(limit + 20) }, "显示更多模型") : null,
 					element("p", { className: "ust-mapping-note" }, "归属保存在当前 profile。修改或移除后按当前选择重算历史用量；已获得的厂商卡级不会随模型搬到其他家族。")));
 		}
-		const ALBUM_SORT_KEY = "zcode-usage-stats:album-sort:v1";
+		const LEGACY_ALBUM_SORT_KEY = "zcode-usage-stats:album-sort:v1";
+		const ALBUM_SORT_KEY = "dsh-token-insights:album-sort:v1";
 		const ALBUM_SORT_OPTIONS = [
 			{ id: "usage", label: "用量" },
 			{ id: "tier",  label: "等级" },
@@ -1688,7 +1715,9 @@ window.__ModuleLoader__.load({
 			const [message, setMessage] = react.useState("");
 			const [failed, setFailed] = react.useState(false);
 			const [sortBy, setSortBy] = react.useState(() => {
-				try { const v = localStorage.getItem(ALBUM_SORT_KEY); return ALBUM_SORT_OPTIONS.some((o) => o.id === v) ? v : "usage"; } catch { return "usage"; }
+				const v = readCompatibleStorage([LEGACY_ALBUM_SORT_KEY, ALBUM_SORT_KEY], (raw) =>
+					ALBUM_SORT_OPTIONS.some((o) => o.id === raw) ? raw : null);
+				return v || "usage";
 			});
 			const lock = react.useRef(false);
 			const request = react.useRef(null);
@@ -1696,7 +1725,7 @@ window.__ModuleLoader__.load({
 			react.useEffect(() => () => request.current?.abort(), []);
 			const changeSort = (id) => {
 				setSortBy(id);
-				try { localStorage.setItem(ALBUM_SORT_KEY, id); } catch {}
+				writeCompatibleStorage([LEGACY_ALBUM_SORT_KEY, ALBUM_SORT_KEY], id);
 			};
 			const save = async (card, controller) => {
 				try {
@@ -2239,12 +2268,12 @@ window.__ModuleLoader__.load({
 						element(IconStats), element("h2", { className: "ust-h2" }, "还没有使用记录"),
 						element("p", null, "在 DSH 中开始一次会话，再刷新这里。你的模型用量与使用轨迹将自动汇总。")))
 					: null,
-				version && version.updateAvailable && version.latest ? element(UpdateBar, { info: version }) : null,
+				version && (LEGACY_BRIDGE || (version.updateAvailable && version.latest)) ? element(UpdateBar, { info: version }) : null,
 				element("footer", { className: "ust-footer" },
 					element("div", { className: "ust-meta" },
 						element("span", { className: "ust-sync-dot" + (loading ? " is-loading" : ""), "aria-hidden": "true" }),
 						loading ? "正在重新扫描全部会话…" : (data.generatedAt ? "数据更新于 " + fmtClock(data.generatedAt) : "本地会话统计"),
-						version && version.current ? element("span", { className: "ust-ver", title: "当前版本 zcode-usage-stats v" + version.current }, "v" + version.current) : null),
+						version && version.current ? element("span", { className: "ust-ver", title: "当前版本 " + PACKAGE_NAME + " v" + version.current }, "v" + version.current) : null),
 					element("button", { type: "button", className: "ust-btn ust-btn--ghost", disabled: loading, onClick: refreshAll, title: "重新扫描本机全部会话记录" },
 						element("span", { className: "ust-btn-ico" + (loading ? " is-spin" : "") }, element(IconRefresh)), loading ? "刷新中" : "刷新")));
 		}

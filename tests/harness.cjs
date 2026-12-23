@@ -12,7 +12,7 @@ const WIDTH = Number(process.env.W || 410);
 const PANEL_W = contentWidth(WIDTH);
 const HEIGHT = Number(process.env.H || 900);
 const THEME = process.env.THEME || 'dark';
-const RANGE_STORAGE_KEY = 'zcode-usage-stats:range:v1';
+const RANGE_STORAGE_KEY = 'dsh-token-insights:range:v1';
 
 function storeOf(t) { let s = STORES.get(t); if (!s) { s = { slots: [], layoutEffects: [], effects: [] }; STORES.set(t, s); } return s; }
 function makeReact() {
@@ -106,9 +106,9 @@ const VERSION_INFO = {
   latest: process.env.NO_UPDATE ? null : '0.2.0',
   updateAvailable: !process.env.NO_UPDATE,
   checkedAt: Date.now(),
-  repo: 'Amer-CN/zcode-usage-stats',
-  url: 'https://github.com/Amer-CN/zcode-usage-stats',
-  prompt: '我的 DSH 里装了 zcode-usage-stats 插件，帮我把它更新到 v0.2.0（仓库 https://github.com/Amer-CN/zcode-usage-stats）',
+  repo: 'Amer-CN/dsh-token-insights',
+  url: 'https://github.com/Amer-CN/dsh-token-insights',
+  prompt: '我的 DSH 里装了 dsh-token-insights 插件，帮我把它更新到 v0.2.0（仓库 https://github.com/Amer-CN/dsh-token-insights）',
 };
 function loadPlugin() {
   const src = fs.readFileSync(path.join(ROOT, 'build', 'client.new.js'), 'utf8');

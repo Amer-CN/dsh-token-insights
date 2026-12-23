@@ -47,7 +47,7 @@ function harness({ component = 'UpdateBar', fallback = false, strictReplay = fal
   const navigator = fallback ? {} : { clipboard: { writeText(text) {
     const gate = deferred(); writes.push({ text, ...gate }); return gate.promise;
   } } };
-  const context = vm.createContext({ react, document, navigator, setTimeout, clearTimeout, REPO_URL: 'https://example.invalid/repo',
+  const context = vm.createContext({ react, document, navigator, setTimeout, clearTimeout, LEGACY_BRIDGE: false, REPO_URL: 'https://example.invalid/repo',
     element: (type, props, ...children) => ({ type, props, children }) });
   const Component = vm.runInContext(source + '\n' + component + ';', context);
   const props = component === 'SessionName'

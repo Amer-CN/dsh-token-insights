@@ -1,6 +1,8 @@
 /* 卡册页签、未制作卡面升级门槛、空态和旧宿主兼容。卡面 DOM 另由 cards-browser 验证。 */
 const assert = require('node:assert/strict');
 const { createHarness } = require('./client-harness.cjs');
+const LEGACY_SORT_KEY = 'zcode-usage-stats:album-sort:v1';
+const NEW_SORT_KEY = 'dsh-token-insights:album-sort:v1';
 const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   { key: 'glm', label: 'GLM', tier: 'N', artwork: false, total: 1500, activeDays: 15, equivDays: 15,
     next: { tier: 'R', days: 7, equiv: 5, ready: true } },
@@ -8,6 +10,32 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
     next: { tier: 'R', days: 7, equiv: 5, ready: false } },
 ] });
 (async () => {
+  const sortHarness = createHarness();
+  const sortCards = { ...view(), cards: [
+    { key: 'b', label: 'Beta', tier: 'N', artwork: false, total: 900, activeDays: 1, equivDays: 1, next: null },
+    { key: 'a', label: 'Alpha', tier: 'N', artwork: false, total: 10, activeDays: 1, equivDays: .1, next: null },
+  ] };
+  const getterBlockedSort = createHarness({ storageGetterError: new Error('localStorage getter denied') });
+  getterBlockedSort.setResponder(req => req.path === '/api/usage-stats'
+    ? { status: 200, body: { ...getterBlockedSort.summaryBody(), cards: sortCards } } : undefined);
+  await getterBlockedSort.mount();
+  await getterBlockedSort.click('卡册');
+  await getterBlockedSort.click('名称');
+  assert.deepEqual(getterBlockedSort.nodesOfClass('ust-album-item').map(n => n.props['aria-label']), ['Alpha 收藏卡', 'Beta 收藏卡'], 'a throwing Window.localStorage getter cannot break range mount, album mount, or sorting');
+  getterBlockedSort.unmount();
+
+  sortHarness.storage.setItem(LEGACY_SORT_KEY, 'name');
+  sortHarness.storage.setItem(NEW_SORT_KEY, 'tier');
+  sortHarness.setResponder(req => req.path === '/api/usage-stats'
+    ? { status: 200, body: { ...sortHarness.summaryBody(), cards: sortCards } } : undefined);
+  await sortHarness.mount();
+  await sortHarness.click('卡册');
+  assert.deepEqual(sortHarness.nodesOfClass('ust-album-item').map(n => n.props['aria-label']), ['Alpha 收藏卡', 'Beta 收藏卡'], 'old sort survives downgrade conflict');
+  await sortHarness.click('用量');
+  assert.equal(sortHarness.storage.getItem(LEGACY_SORT_KEY), 'usage', 'old package sees current album sort after downgrade');
+  assert.equal(sortHarness.storage.getItem(NEW_SORT_KEY), 'usage', 'new package setting is mirrored');
+  sortHarness.unmount();
+
   const h = createHarness();
   const cards = view();
   h.setResponder((req) => req.path === '/api/usage-stats'
