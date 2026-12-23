@@ -79,7 +79,12 @@ https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/plugin-market.
 
 4. 搜索 `dsh-token-insights` 并安装
 
-> 如果没有「发现」标签页，可使用上面的 npm 或 GitHub 源安装。市场索引把新品牌和旧品牌作为两个独立包条目；旧版本历史不挪入新品牌。
+同一索引还提供 **「断线重试」** `@amer994/dsh-auto-retry`：请求重试、自动继续、
+备用模型故障转移与中断会话恢复。该条目来自独立的
+[自动重试仓库](https://github.com/Amer-CN/dsh-retry-panel)，`0.6.11` 固定到该仓库的
+代码 commit，不会替换使用统计或修改其安装渠道。添加过上述索引无需再加第二个源，刷新索引后搜索即可。
+
+> 如果没有「发现」标签页，可使用上面的 npm 或 GitHub 源安装。市场索引把 `dsh-token-insights`、旧 bridge 和 `@amer994/dsh-auto-retry` 作为独立条目；旧版本历史不挪入新品牌，自动重试也不会替换用量插件或修改其安装渠道。
 
 ## 🚀 使用
 
