@@ -26,12 +26,12 @@ DeepSeek Harness 用户，在本机查看模型使用量、追溯项目和会话
 - 卡册始终按全部历史计算，与统计日期筛选独立。
 - React 18 自包含客户端、手写 SVG、无图表库，不增加外部字体或网络依赖。
 - 前端真源为 build/body.js、build/panel.css；合成后部署 lib/client.js。
-- 本轮为前端全面重设计；现有宿主协议、数据口径和定版五级卡面保留。
+- 每次打开都核对最新会话；等待期间保留旧快照和刷新提示。具体刷新/失败语义以 [README 使用说明](README.md#-使用) 为准，不通过减少检查频率伪装提速。
 - 用户明确要求模型中立：DeepSeek 只是收藏中的一个模型家族，不能作为插件整体视觉方向。所有模型家族同等陈列。
 
 ## Evidence on Hand
 
-build/cards/reference 为定版卡面；assets/cards 为部署素材。其他模型暂用待制作卡背，不能伪造已有卡面。
+build/cards/reference 为卡面真源；assets/cards 为生成素材。已接入家族与素材许可见 [README](README.md#-使用)；未制作的模型使用待制作卡背，不能伪造已有卡面。源码/素材同步不证明当前运行页已加载。
 
 ## Product Principles
 

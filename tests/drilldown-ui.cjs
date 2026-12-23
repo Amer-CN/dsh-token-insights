@@ -310,6 +310,40 @@ test("testCacheHitShowsDashWhenPromptTokensAreZero", async () => {
   assert.equal(h.textOf(value), "—", "提示词 token 分母为 0 时显示未知");
 });
 
+test("testCacheUnknownAndExactTotalAdjustmentAreNotMislabelled", async () => {
+  const h = createHarness();
+  h.setResponder((req) => {
+    if (req.path !== "/api/usage-stats/detail/sessions") return undefined;
+    const body = h.sessionsBody(req);
+    return { status: 200, body: { ...body, sessions: [{
+      id: "exact-total-session", label: null, last: 0, total: 100,
+      input: 10, output: 5, cacheRead: 0, cacheWrite: 0,
+      cacheUnknown: 1, adjustment: 85, projectKey: paths.ALPHA,
+    }, {
+      id: "conflict-total-session", label: null, last: 0, total: 11,
+      input: 10, output: 1, cacheRead: 0, cacheWrite: 0,
+      cacheUnknown: 1, totalConflict: 1, projectKey: paths.ALPHA,
+    }], nextOffset: null } };
+  });
+  await h.mount();
+  await h.click("全部");
+  await h.click("选择模型 model-a");
+  await h.click(projectAria(h, paths.ALPHA));
+  await h.click("展开会话 exact-total-session");
+  const values = {};
+  for (const bucket of h.nodesOfClass("ust-bucket")) {
+    const label = h.findIn(bucket, (node) => h.hasClass(node, "ust-bucket-lab"));
+    const value = h.findIn(bucket, (node) => h.hasClass(node, "ust-bucket-val"));
+    values[h.textOf(label)] = h.textOf(value);
+  }
+  assert.equal(values["总量校正"], "+85", "exact total remainder is shown separately from cache buckets");
+  assert.equal(values["缓存命中"], "—", "unknown cache buckets are not reported as a false 0% hit rate");
+  await h.click("展开会话 conflict-total-session");
+  const conflict = h.nodesOfClass("ust-bucket").find((bucket) => h.textOf(bucket).includes("总量核验"));
+  assert.ok(conflict, "provider total conflicts remain explicitly visible");
+  assert.equal(h.textOf(h.findIn(conflict, (node) => h.hasClass(node, "ust-bucket-val"))), "1 条");
+});
+
 // ── Task 2：DSH 标题、ID 复制与独立明细展开 ──────────────────
 for (const [name, clipboardOptions] of [
   ["ClipboardSuccess", {}],
@@ -526,9 +560,81 @@ test("testSessionTitlesMergeAcrossPagesWithoutDuplicateRows", async () => {
   assert.deepEqual(h.nodesOfClass("ust-sess-label").map((n) => h.textOf(n)), ["标题 A", "标题 B"], "两页标题都合并到对应稳定 ID");
 });
 
-// ── Task 4：挂载自动刷新，旧快照先行，非阻塞状态气泡 ──────────
-test("testMountPublishesOldSnapshotThenPollsForNewGeneration", async () => {
+// ── 每次挂载都做增量 freshness scan；旧快照先显示并明确提示刷新 ──────────
+test("testMountAlwaysRefreshesAndShowsPreviousSnapshotDuringScan", async () => {
   const h = createHarness();
+  let summaryCalls = 0;
+  h.setResponder((req) => {
+    if (req.path !== "/api/usage-stats") return null;
+    summaryCalls++;
+    if (summaryCalls === 1) return { status: 200, body: { ...h.summaryBody("gen-1"), refreshing: true } };
+    const body = h.summaryBody(summaryCalls < 4 ? "gen-2" : "gen-3");
+    body.summary.totalTokens += summaryCalls < 4 ? 10000 : 20000;
+    return { status: 200, body: { ...body, refreshing: summaryCalls === 3 } };
+  });
+  await h.mount();
+  const initial = h.requests("/api/usage-stats");
+  assert.equal(initial[0].url, "/api/usage-stats?refresh=1", "opening the page always requests the latest incremental scan");
+  assert.equal(metricValue(h, "累计 Token"), "2.16万", "previous complete snapshot remains visible during scan");
+  assert.ok(h.findByClass("ust-refresh-bubble"), "the user is told that freshness verification is in progress");
+  const activeTimers = () => h.pollTimers.filter((timer) => !timer.cancelled);
+  assert.deepEqual(activeTimers().map((timer) => timer.ms), [1200], "mount freshness scan uses the existing refresh interval");
+  await h.advanceTime(1199);
+  assert.equal(h.requests("/api/usage-stats").length, 1, "mount waits for the refresh poll interval");
+  assert.equal(metricValue(h, "累计 Token"), "2.16万", "old snapshot remains visible while waiting");
+  await h.advanceTime(1);
+  assert.equal(h.requests("/api/usage-stats").length, 2);
+  assert.equal(h.requests("/api/usage-stats").at(-1).url, "/api/usage-stats", "poll requests do not retrigger another force scan");
+  assert.equal(metricValue(h, "累计 Token"), "3.16万", "new generation replaces the old snapshot");
+  assert.equal(h.findByClass("ust-refresh-bubble"), null);
+  assert.equal(activeTimers().length, 0, "completed mount refresh clears its timer");
+  await h.click("刷新");
+  assert.equal(h.requests("/api/usage-stats").at(-1).url, "/api/usage-stats?refresh=1",
+    "manual refresh remains forced");
+  assert.ok(h.findByClass("ust-refresh-bubble"), "manual refresh retains its loading bubble");
+  assert.deepEqual(activeTimers().map((timer) => timer.ms), [1200], "manual refresh keeps its fast poll");
+  await h.advanceTime(1200);
+  assert.equal(h.requests("/api/usage-stats").at(-1).url, "/api/usage-stats");
+  assert.equal(metricValue(h, "累计 Token"), "4.16万");
+  assert.equal(h.findByClass("ust-refresh-bubble"), null);
+  assert.equal(activeTimers().length, 0, "completed manual refresh clears its timer");
+});
+
+test("testManualForceSupersedesMountRefreshForSameSignal", async () => {
+  const h = createHarness();
+  let summaryCalls = 0;
+  h.setResponder((req) => {
+    if (req.path !== "/api/usage-stats") return null;
+    summaryCalls++;
+    if (summaryCalls === 1) return { status: 200, body: { ...h.summaryBody("gen-1"), refreshing: true } };
+    if (summaryCalls === 2) {
+      const body = h.summaryBody("gen-2");
+      body.summary.totalTokens += 10000;
+      return { status: 200, body: { ...body, refreshing: true } };
+    }
+    const body = h.summaryBody("gen-3");
+    body.summary.totalTokens += 20000;
+    return { status: 200, body: { ...body, refreshing: false } };
+  });
+  await h.mount();
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200]);
+
+  await h.click("刷新");
+  assert.equal(h.requests("/api/usage-stats").at(-1).url, "/api/usage-stats?refresh=1");
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200],
+    "same-signal manual refresh supersedes mount freshness timer and owns the sole poll");
+  assert.ok(h.findByClass("ust-refresh-bubble"), "manual refresh keeps its loading indicator");
+
+  await h.advanceTime(1200);
+  assert.equal(metricValue(h, "累计 Token"), "4.16万", "latest generation is published");
+  assert.equal(h.findByClass("ust-refresh-bubble"), null);
+  assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0,
+    "superseded background load leaves no timer behind");
+});
+
+test("testManualRefreshPublishesOldSnapshotThenPollsForNewGeneration", async () => {
+  const h = createHarness();
+  await h.mount();
   let summaryCalls = 0;
   h.setResponder((req) => {
     if (req.path !== "/api/usage-stats") return null;
@@ -541,10 +647,10 @@ test("testMountPublishesOldSnapshotThenPollsForNewGeneration", async () => {
     body.summary.totalTokens += 10000;
     return { status: 200, body: { ...body, refreshing: false } };
   });
-  await h.mount();
+  await h.click("刷新");
 
-  const summaries = h.requests("/api/usage-stats");
-  assert.equal(summaries.length, 1, "挂载先发出一次强制刷新");
+  const summaries = h.requests("/api/usage-stats").slice(1);
+  assert.equal(summaries.length, 1, "点击刷新先发出一次强制刷新");
   assert.equal(summaries[0].url, "/api/usage-stats?refresh=1");
   const totalMetric = h.nodesOfClass("ust-metric").find((node) => h.textOf(node).includes("累计 Token"));
   assert.equal(h.textOf(h.findIn(totalMetric, (node) => h.hasClass(node, "ust-metric-value"))), "2.16万", "等待期间立即显示旧快照");
@@ -557,7 +663,7 @@ test("testMountPublishesOldSnapshotThenPollsForNewGeneration", async () => {
   assert.equal(h.pollTimers.filter((timer) => !timer.cancelled && timer.ms === 1200).length, 1, "等待下一次轮询");
 
   await h.advanceTime(1200);
-  const polls = h.requests("/api/usage-stats");
+  const polls = h.requests("/api/usage-stats").slice(1);
   assert.equal(polls.length, 2, "1200ms 后继续轮询");
   assert.equal(polls[1].url, "/api/usage-stats", "后续轮询不带 refresh=1");
   assert.equal(polls[1].params.has("refresh"), false);
@@ -567,7 +673,7 @@ test("testMountPublishesOldSnapshotThenPollsForNewGeneration", async () => {
   assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0, "完成后没有残留轮询定时器");
 });
 
-test("testFastMountRefreshLeavesNoBubbleOrPollTimer", async () => {
+test("testFastMountSnapshotLeavesNoBubbleOrPollTimer", async () => {
   const h = createHarness();
   await h.mount();
   assert.equal(h.requests("/api/usage-stats")[0].url, "/api/usage-stats?refresh=1");
@@ -577,7 +683,7 @@ test("testFastMountRefreshLeavesNoBubbleOrPollTimer", async () => {
   assert.equal(h.requests("/api/usage-stats").length, 1, "面板空闲后没有周期请求");
 });
 
-test("testUnmountDuringRefreshPollCancelsTimerAcrossRepeatedOpenClose", async () => {
+test("testUnmountDuringMountRefreshPollCancelsTimerAcrossRepeatedOpenClose", async () => {
   for (let cycle = 0; cycle < 3; cycle++) {
     const h = createHarness();
     let summaryCalls = 0;
@@ -588,13 +694,14 @@ test("testUnmountDuringRefreshPollCancelsTimerAcrossRepeatedOpenClose", async ()
       return { status: 200, body: { ...h.summaryBody("gen-2"), refreshing: false } };
     });
     await h.mount();
-    assert.equal(h.pollTimers.filter((timer) => !timer.cancelled && timer.ms === 1200).length, 1, "刷新等待期间有一个轮询定时器");
+    const interval = 1200;
+    assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [interval], "刷新等待期间恰有一个正确间隔的轮询定时器");
     const requestsBeforeUnmount = h.requests("/api/usage-stats").length;
 
     h.unmount();
     assert.equal(h.unmounted, true, "面板已卸载");
-    assert.equal(h.pollTimers.filter((timer) => !timer.cancelled && timer.ms === 1200).length, 0, "卸载立即取消活跃轮询");
-    await h.advanceTime(1200);
+    assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0, "卸载立即取消活跃轮询");
+    await h.advanceTime(interval);
     assert.equal(h.requests("/api/usage-stats").length, requestsBeforeUnmount, "卸载后不再发起轮询请求");
     assert.equal(h.postUnmountStateUpdates, 0, "卸载后没有状态更新");
     assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0, "重复开关面板不积累轮询定时器");
@@ -612,7 +719,7 @@ test("testUnmountBeforeRefreshResponseSuppressesStateAndPollTimer", async () => 
   response.resolve({ status: 200, body: { ...h.summaryBody("gen-1"), refreshing: true } });
   await h.flush();
   assert.equal(h.postUnmountStateUpdates, 0, "迟到的刷新响应不更新已卸载视图");
-  assert.equal(h.pollTimers.filter((timer) => !timer.cancelled && timer.ms === 1200).length, 0, "迟到的 refreshing 响应不安排新轮询");
+  assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0, "迟到的 refreshing 响应不安排新轮询");
   assert.equal(h.requests("/api/usage-stats").length, 1, "卸载后不继续刷新");
 });
 
@@ -628,14 +735,17 @@ test("testFirstInstallPendingKeepsSkeletonAndProgressWithoutOldDataBubble", asyn
     return { status: 200, body: h.summaryBody("gen-1") };
   });
   await h.mount();
+  assert.equal(h.requests("/api/usage-stats")[0].url, "/api/usage-stats?refresh=1", "首扫也触发打开时的增量刷新");
   assert.equal(h.nodesOfClass("ust-skeleton").length, 2, "首次安装保留骨架");
   assert.ok(h.text().includes("正在扫描会话 2/5"), "首次安装显示扫描进度");
   assert.equal(h.findByClass("ust-refresh-bubble"), null, "没有旧快照时不显示旧数据气泡");
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200], "pending 首扫保留 1200ms 轮询");
 
   await h.advanceTime(1200);
   assert.equal(h.nodesOfClass("ust-skeleton").length, 0, "快照发布后离开骨架");
   assert.equal(h.findByClass("ust-refresh-bubble"), null, "首次快照不需要旧数据气泡");
   assert.equal(h.requests("/api/usage-stats")[1].url, "/api/usage-stats");
+  assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0);
 });
 
 test("testAutomaticGenerationChangeResetsSessionDrilldownToFirstPage", async () => {
@@ -673,6 +783,7 @@ test("testAutomaticGenerationChangeResetsSessionDrilldownToFirstPage", async () 
 
 test("testDetail409CannotFinishForcedRefreshOrPublishStalePoll", async () => {
   const h = createHarness();
+  await h.mount();
   const forcedPoll = deferredResponse();
   let summaryCalls = 0;
   let projectCalls = 0;
@@ -692,13 +803,13 @@ test("testDetail409CannotFinishForcedRefreshOrPublishStalePoll", async () => {
     }
     return null;
   });
-  await h.mount();
+  await h.click("刷新");
   await h.click("全部");
   await h.advanceTime(1200);
   assert.equal(h.inflight, 1, "强制刷新的第二次 summary 响应被延迟");
 
   await h.click("选择模型 model-a");
-  assert.equal(summaryCalls, 3, "409 恢复已读取更新的 summary");
+  assert.equal(summaryCalls, 2, "409 recovery waits for the pending forced poll instead of issuing another summary request");
   assert.ok(h.findByClass("ust-refresh-bubble"), "409 恢复不能提前结束强制刷新气泡");
   const refresh = h.find((node) => typeof node.props.onClick === "function" && node.props.title === "重新扫描本机全部会话记录");
   assert.ok(refresh, "刷新按钮存在");
@@ -709,6 +820,93 @@ test("testDetail409CannotFinishForcedRefreshOrPublishStalePoll", async () => {
   const totalMetric = h.nodesOfClass("ust-metric").find((node) => h.textOf(node).includes("累计 Token"));
   assert.equal(h.textOf(h.findIn(totalMetric, (node) => h.hasClass(node, "ust-metric-value"))), "2.16万", "迟到的旧轮询响应不能覆盖新快照");
   assert.equal(h.findByClass("ust-refresh-bubble"), null, "强制刷新自己的轮询完成后才移除气泡");
+});
+
+test("testDetail409JoinsForcedRefreshWithoutParallelBackgroundPoll", async () => {
+  const h = createHarness();
+  await h.mount();
+  let summaryCalls = 0;
+  let projectCalls = 0;
+  h.setGeneration("gen-2");
+  h.setResponder((req) => {
+    if (req.path === "/api/usage-stats") {
+      summaryCalls++;
+      if (summaryCalls === 1) return { status: 200, body: { ...h.summaryBody("gen-1"), refreshing: true } };
+      const body = h.summaryBody(summaryCalls === 2 ? "gen-1" : "gen-3");
+      body.summary.totalTokens += summaryCalls === 2 ? 10000 : 20000;
+      return { status: 200, body: { ...body, refreshing: summaryCalls === 2 } };
+    }
+    if (req.path === "/api/usage-stats/detail") {
+      projectCalls++;
+      if (req.params.get("generation") === "gen-1") return { status: 409, body: { ok: false, stale: true } };
+      return { status: 200, body: h.projectsBody(req, "gen-3") };
+    }
+    return null;
+  });
+
+  await h.click("刷新");
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200]);
+  await h.click("全部");
+  await h.click("选择模型 model-a");
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200],
+    "recovery must not add a parallel 5000ms timer beside the forced poll");
+  assert.equal(summaryCalls, 1, "409 recovery joins the already-running forced summary request");
+
+  await h.advanceTime(1200);
+  assert.equal(summaryCalls, 2, "joined forced poll sees the still-refreshing intermediate generation");
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200],
+    "intermediate refreshing response retains only the forced 1200ms timer");
+  await h.advanceTime(1200);
+  assert.equal(summaryCalls, 3, "forced poll observes the completed generation");
+  assert.equal(projectCalls, 2, "409 detail is retried once after joined refresh publishes");
+  assert.equal(h.detailRequests("projects").at(-1).params.get("generation"), "gen-3");
+  assert.ok(h.findByAria(projectAria(h, paths.ALPHA)), "new-generation project details are visible");
+  assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0, "joined loads leave no timer behind");
+});
+
+test("testStaleBackgroundResponseCannotReclaimLoadOwnerAfterForceABA", async () => {
+  const h = createHarness();
+  await h.mount();
+  const delayedBackground = deferredResponse();
+  let summaryCalls = 0;
+  h.setResponder((req) => {
+    if (req.path === "/api/usage-stats") {
+      summaryCalls++;
+      if (summaryCalls === 1) return delayedBackground.promise;
+      if (summaryCalls === 2) return { status: 200, body: h.summaryBody("gen-2") };
+      if (summaryCalls === 3) return { status: 200, body: { ...h.summaryBody("gen-2"), refreshing: true } };
+      const body = h.summaryBody("gen-3");
+      body.summary.totalTokens += 10000;
+      return { status: 200, body };
+    }
+    if (req.path === "/api/usage-stats/detail" && req.params.get("generation") === "gen-1") {
+      return { status: 409, body: { ok: false, stale: true } };
+    }
+    if (req.path === "/api/usage-stats/detail") return { status: 200, body: h.projectsBody(req, "gen-3") };
+    return null;
+  });
+
+  await h.click("全部");
+  await h.click("选择模型 model-a");
+  assert.equal(h.inflight, 1, "background summary is held before its response");
+  await h.click("刷新");
+  assert.equal(metricValue(h, "累计 Token"), "2.16万", "force B completes between the background and next force load");
+  await h.click("刷新");
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200],
+    "force C owns its active poll and bubble");
+  assert.ok(h.findByClass("ust-refresh-bubble"));
+
+  delayedBackground.resolve({ status: 200, body: { ...h.summaryBody("gen-1"), refreshing: true } });
+  await h.flush();
+  assert.deepEqual(h.pollTimers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), [1200],
+    "stale background A cannot install a parallel poll or replace C timer ownership");
+  assert.ok(h.findByClass("ust-refresh-bubble"), "stale A cannot finish C's loading bubble");
+
+  await h.advanceTime(1200);
+  assert.equal(summaryCalls, 4, "force C continues its own poll");
+  assert.equal(metricValue(h, "累计 Token"), "3.16万", "only force C's generation is ultimately published");
+  assert.equal(h.findByClass("ust-refresh-bubble"), null);
+  assert.equal(h.pollTimers.filter((timer) => !timer.cancelled).length, 0);
 });
 
 test("testBackDuring409ReloadStillRefetchesProjectsForNewGeneration", async () => {
@@ -766,36 +964,34 @@ test("testReselectDuring409JoinsPendingRecovery", async () => {
   assert.ok(h.findByAria(projectAria(h, paths.ALPHA)), "重选后的项目明细可在新快照中读取");
 });
 
-test("testSuccessful409RecoverySurvivesLaterFailedRefreshPoll", async () => {
+test("testSuccessful409RecoveryUsesTheForcedPollGeneration", async () => {
   const h = createHarness();
+  await h.mount();
   const recovery = deferredResponse();
-  const poll = deferredResponse();
   let summaryCalls = 0;
   h.setResponder((req) => {
     if (req.path === "/api/usage-stats") {
       summaryCalls++;
       if (summaryCalls === 1) return { status: 200, body: { ...h.summaryBody("gen-1"), refreshing: true } };
-      return summaryCalls === 2 ? recovery.promise : poll.promise;
+      return summaryCalls === 2 ? recovery.promise : { status: 500, body: { ok: false } };
     }
     if (req.path === "/api/usage-stats/detail" && req.params.get("generation") === "gen-1") {
       return { status: 409, body: { ok: false, stale: true } };
     }
   });
 
-  await h.mount();
+  await h.click("刷新");
   await h.click("全部");
   await h.click("选择模型 model-a");
-  assert.equal(summaryCalls, 2, "明细 409 已发起恢复");
+  assert.equal(summaryCalls, 1, "409 recovery joins the active forced load");
   await h.advanceTime(1200);
-  assert.equal(summaryCalls, 3, "强制刷新的下一次轮询在恢复之后发出");
+  assert.equal(summaryCalls, 2, "the forced poll is the shared recovery request");
 
   const fresh = h.summaryBody("gen-2");
   fresh.summary.totalTokens = 90_000;
   recovery.resolve({ status: 200, body: fresh });
   await h.flush();
-  poll.resolve({ status: 500, body: { ok: false } });
-  await h.flush();
-  assert.equal(metricValue(h, "累计 Token"), "9万", "晚发轮询失败时保留已经成功恢复的汇总");
+  assert.equal(metricValue(h, "累计 Token"), "9万", "joined forced poll generation becomes the recovery snapshot");
   assert.equal(h.detailRequests("projects").at(-1).params.get("generation"), "gen-2");
   assert.ok(h.findByAria(projectAria(h, paths.ALPHA)), "项目明细按已恢复的快照展示");
   assert.equal(h.findByClass("ust-refresh-bubble"), null);
@@ -1061,7 +1257,7 @@ test("testManualRefreshRefetchesDetailWithNewGeneration", async () => {
   await h.click("刷新");
 
   const refreshes = h.requests("/api/usage-stats").filter((r) => r.params.get("refresh") === "1");
-  assert.equal(refreshes.length, 2, "挂载和手动刷新各发一次 refresh=1");
+  assert.equal(refreshes.length, 2, "挂载核对与手动刷新各发一次 refresh=1");
   assert.equal(refreshes[1].url, "/api/usage-stats?refresh=1", "手动刷新仍使用强制刷新参数");
   const reqs = h.detailRequests("projects");
   assert.equal(reqs.length, 2, "刷新后明细按新代次重取");

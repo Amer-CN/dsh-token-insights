@@ -2,7 +2,7 @@
 
 本报告记录 2026-12-13 获批、2026-12-14 完成验证的专项实现，基线为 `3769630`。设计见 [专项设计](superpowers/specs/2026-12-13-stability-completion-design.md)，执行步骤见 [实施计划](superpowers/plans/2026-12-13-stability-completion.md)。
 
-当前状态：四项实现及最终整分支独立复审均通过，[PR #6](https://github.com/Amer-CN/zcode-usage-stats/pull/6) 已合并为 `aaf9d2b`，正式源码已更新并保留本机并行工作。当前运行的宿主尚未通过正常重启重新加载，本报告不将源码合并等同于已加载。
+截至 2026-12-14 的历史状态：四项实现及最终整分支独立复审均通过，[PR #6](https://github.com/Amer-CN/zcode-usage-stats/pull/6) 合并为 `aaf9d2b`。当时在 DSH `0.3.0-rc.1` 观察到插件从本机 link 运行、统计页加载且更新时间为22:25；这不证明后续性能/刷新修正已加载。现役刷新语义见 [README](../README.md#-使用)，本报告继续保留当时的测试及恢复边界。
 
 ## 已验证的修复
 
@@ -21,7 +21,7 @@
 - `node build/assemble.cjs` 生成 380114 字节客户端；整合者审查相对部署客户端的差异，仅涉及复制生命周期、材质销毁和触摸释放。
 - 同步生成客户端后，`node build/cards/check.cjs`、`node tests/cards-client-sync.cjs` 和客户端语法检查通过。10 份 SVG 经归一化比对无内容变化，最终构建后已还原行尾噪声。
 - 新身份、恢复、canonical 与卡册生命周期回归已接入统一验收脚本。`DSH_COMPAT_REQUIRED=1 SKIP_BROWSER=1 bash tests/acceptance.sh` 最终 **54 通过、0 失败**；随后 `npm test` 的 host-scan、两项只读产物检查及 `git diff --check` 通过，退出码均为0。
-- 当前安装版 DSH `0.3.0-rc.1` 的真实 WebServer/Connection 认证和 Cordis 路由生命周期门禁通过。检查使用自有临时 profile、合成数据和凭据，不连接正在使用的 Host。`SKIP_BROWSER` 下脚本内的浏览器套件明确 SKIP，下面正式 Tabbit 验收独立记录。
+- 当时安装版 DSH `0.3.0-rc.1` 的真实 WebServer/Connection 认证和 Cordis 路由生命周期门禁通过。检查使用自有临时 profile、合成数据和凭据，不连接正在使用的 Host。`SKIP_BROWSER` 下脚本内的浏览器套件明确 SKIP，下面正式 Tabbit 验收独立记录。
 - 首次完整验收的36通过、18失败日志保留。失败来自静态预览挂具缺少 `useLayoutEffect`，直接执行可复现 TypeError；补布局队列后，三种模式 × 五档宽度全部通过，最终完整重跑也全部通过，未降低断言或跳过失败。
 
 ## 独立复审
@@ -38,7 +38,7 @@
 
 整合者核对全部29份上游变化：7份重叠文件采用合并后的已验证候选，22份无重叠文件按已合并树更新。应用前核对正式 HEAD、index 和输入 SHA-256，保存原件及 index 备份；应用后逐项核对29份输出及41份未改写的并行输入。并行内容保留在工作区中，没有提交、stash、清理或重置它们；独立变化中的浏览器测试没有写回覆盖。
 
-正式目录随后通过 `npm test`、卡面及客户端两项只读检查，以及当前安装版 DSH 0.3.0-rc.1 的强制认证和 Cordis 路由生命周期门禁。web/desktop junction 仍指向正式仓库根目录。版本仍为0.3.0，没有发布版本、tag或安装依赖。
+正式目录当时通过 `npm test`、卡面及客户端两项只读检查，以及 DSH 0.3.0-rc.1 的强制认证和 Cordis 路由生命周期门禁。web/desktop junction 仍指向正式仓库根目录。该专项没有新增版本、tag或安装依赖；已有 v0.3.0 发布基线不包含其后的本地改动。
 
 本轮完整历史 bundle 与507份忽略产物已备份并回读校验；本机分支和工作树的实际退休及恢复入口以外层 `archives/2026-12-14-stability-completion/README.md` 为准。
 
@@ -84,4 +84,4 @@ canonical 使用版本降序、大小降序、精确修改时间降序、路径�
 
 本轮不运行 TLC，不把历史模型检查当作现役实现证明；实体手机和系统生成的原生兼容触摸点击未验收。上方真实 DOM 合成数据验收不替代这些边界。
 
-源码合并不等于当前 DSH 已重新加载。宿主 ESM 需用户正常重启相应 DSH；本轮不自动重启、不修改 profile 链接、不发布版本或 tag。
+宿主 ESM 需正常重启才能加载。专项交付阶段未自动重启、未修改 profile 链接、未新增版本或 tag；12 月 14 日重启与运行核验仅对应本报告开头的历史状态。

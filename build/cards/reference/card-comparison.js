@@ -141,6 +141,7 @@
   }
   function destroyTilt(unit){
     centerSpring(unit);
+    writeLight(unit.root,.5,.5);
     if(unit.card.vanillaTilt)unit.card.vanillaTilt.destroy();
     unit.card.style.transform=REST;
     syncRestProjection(unit,true);
@@ -160,7 +161,7 @@
   }
   function suspend(unit){
     if(unit.opened||unit.closing||hovered===unit||drag?.unit===unit||unit.card===document.activeElement||springing.has(unit))return;
-    destroyTilt(unit);writeLight(unit.root,.5,.5);
+    destroyTilt(unit);
   }
   // pokemon-cards-css interactEnd: hold the pose, then drift back on a soft, slow spring.
   function rest(unit,animate=true,delay=REST_DELAY){
@@ -432,6 +433,7 @@
     card.addEventListener('keydown',event=>{
       if(event.key==='Escape'){event.preventDefault();if(unit.opened)close(unit);else{releaseDrag();rest(unit);}return;}
       if(!allowed(unit)||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+      initialize(unit);
       releaseDrag();let{x,y}=unit.pose;
       // Arrows move the virtual pointer, matching hover direction.
       if(event.key==='ArrowLeft')x-=.12;if(event.key==='ArrowRight')x+=.12;

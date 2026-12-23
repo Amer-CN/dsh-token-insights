@@ -55,6 +55,11 @@ window.__ModuleLoader__.load({
 			}
 			return String(scaled) + label;
 		}
+		function fmtAdjustment(value) {
+			const n = Number(value);
+			if (!Number.isFinite(n) || n === 0) return "0";
+			return (n > 0 ? "+" : "−") + fmtTokens(Math.abs(n));
+		}
 		function fmtFull(n) {
 			return (Number(n) || 0).toLocaleString("zh-CN");
 		}
@@ -1003,10 +1008,10 @@ window.__ModuleLoader__.load({
 		// 会话列表只读：没有打开/跳转原会话的入口（本功能是本地统计，不是会话导航器）。
 		const DETAIL_PROJECTS = "/api/usage-stats/detail";
 		const DETAIL_SESSIONS = "/api/usage-stats/detail/sessions";
-		const BUCKET_FIELDS = [["输入", "input"], ["输出", "output"], ["缓存读", "cacheRead"], ["缓存写", "cacheWrite"]];
-		// 与 DSH 0.2.2-rc.5「统计」页一致：缓存读 ÷（输入 + 缓存读 + 缓存写）。
-		// 分母为 0 时未知，不把「没有提示词 token」误报成 0% 命中。
+		const BUCKET_FIELDS = [["输入", "input"], ["输出", "output"], ["缓存读", "cacheRead"], ["缓存写", "cacheWrite"], ["总量校正", "adjustment"], ["总量核验", "totalConflict"]];
+		// 缓存读 ÷（未缓存输入 + 缓存读 + 缓存写）；provider 未报缓存桶或分母为 0 均显示未知。
 		function cacheHitPercent(row) {
+			if (Number(row && row.cacheUnknown) > 0) return "—";
 			const input = Number(row && row.input) || 0;
 			const read = Number(row && row.cacheRead) || 0;
 			const write = Number(row && row.cacheWrite) || 0;
@@ -1209,10 +1214,11 @@ window.__ModuleLoader__.load({
 							}, expanded ? "收起明细" : "查看明细"),
 						),
 						expanded ? element("div", { className: "ust-buckets" },
-							BUCKET_FIELDS.map(([label, field]) => element("div", { key: field, className: "ust-bucket" },
-								element("span", { className: "ust-bucket-lab" }, label),
-								element("span", { className: "ust-bucket-val" }, fmtTokens(row[field])),
-							)),
+							BUCKET_FIELDS.filter(([, field]) => field === "adjustment" ? (Number(row.adjustment) || 0) !== 0 : field === "totalConflict" ? (Number(row.totalConflict) || 0) !== 0 : true)
+								.map(([label, field]) => element("div", { key: field, className: "ust-bucket" },
+									element("span", { className: "ust-bucket-lab", title: field === "adjustment" ? "提供方 exact totalTokens 与已报告分桶之差；不代表新的缓存类别" : field === "totalConflict" ? "提供方 totalTokens 小于已知分桶和，保留已知分桶并标记冲突" : undefined }, label),
+									element("span", { className: "ust-bucket-val" }, field === "adjustment" ? fmtAdjustment(row[field]) : field === "totalConflict" ? String(row[field]) + " 条" : fmtTokens(row[field])),
+								)),
 							element("div", { key: "cacheHit", className: "ust-bucket" },
 								element("span", { className: "ust-bucket-lab", title: "缓存读 ÷（输入 + 缓存读 + 缓存写）" }, "缓存命中"),
 								element("span", { className: "ust-bucket-val" }, cacheHitPercent(row)),
@@ -1808,8 +1814,10 @@ window.__ModuleLoader__.load({
 							" · ",
 							element("a", { href: "/api/usage-stats/card-assets/SOURCE.claude.md", target: "_blank", rel: "noopener" }, "Claude 素材与许可", element(IconArrowUpRight)),
 							" · ",
-							element("a", { href: "/api/usage-stats/card-assets/SOURCE.gpt.md", target: "_blank", rel: "noopener" }, "GPT 素材与许可", element(IconArrowUpRight))),
-						element("p", null, "GPT 角色由 ZipZipPipe 创作；原图来源、改图说明与作者声明记录见「GPT 素材与许可」。"))),
+							element("a", { href: "/api/usage-stats/card-assets/SOURCE.gpt.md", target: "_blank", rel: "noopener" }, "GPT 素材与许可", element(IconArrowUpRight)),
+							" · ",
+							element("a", { href: "/api/usage-stats/card-assets/SOURCE.kimi.md", target: "_blank", rel: "noopener" }, "Kimi 素材与许可", element(IconArrowUpRight))),
+						element("p", null, "GPT 与 Kimi 角色由 ZipZipPipe 创作；原图来源、改图说明与作者声明分别见对应素材与许可。Kimi 按作者分享声明署名、不可商用；人物与品牌不属于代码 MIT 许可，公开分发前仍须核清各自权利。"))),
 				viewing ? element(TierViewer, {
 					key: viewing.card.key,
 					card: viewing.card, tier: viewing.tier, serial: cards.indexOf(viewing.card) + 1, flying: !!flight,
@@ -1888,7 +1896,7 @@ window.__ModuleLoader__.load({
 		function UsageStatsView() {
 			const [data, setData] = react.useState(null);
 			const [error, setError] = react.useState(null);
-			const [loading, setLoading] = react.useState(true);
+			const [loading, setLoading] = react.useState(false);
 			const [range, setRange] = react.useState(readStoredRange);
 			const [showCustom, setShowCustom] = react.useState(range.id === "custom");
 			const [from, setFrom] = react.useState(range.id === "custom" ? range.from : "");
@@ -1901,8 +1909,11 @@ window.__ModuleLoader__.load({
 			const publishedGenerationRef = react.useRef(null);
 			const summaryRequestSeqRef = react.useRef(0);
 			const publishedRequestSeqRef = react.useRef(0);
+			const loadSerialRef = react.useRef(0);
+			const activeLoadRef = react.useRef(null);
 			const forcedLoadSeqRef = react.useRef(0);
 			const activeForcedLoadRef = react.useRef(null);
+			const activeForcedLoadPromiseRef = react.useRef(null);
 			const viewAbortRef = react.useRef(null);
 			// 实测整页宽度：模型用量在中宽屏采用环图 + 完整名称列表；趋势始终独占一行。
 			const [pageRef, pageW] = useMeasure();
@@ -1917,38 +1928,59 @@ window.__ModuleLoader__.load({
 			const load = react.useCallback(async (force, signal) => {
 				const cancelled = () => !!signal && signal.aborted;
 				if (cancelled()) return null;
-				// loading 只属于挂载/手动强制刷新；409 的 detail 恢复不能提前结束它。
+				// mount freshness、手动 force 与 detail 409 recovery 共用页面 signal；force 接管唯一轮询 owner。
+				const previousLoad = activeLoadRef.current;
+				const supersedesPrevious = force || !previousLoad || !previousLoad.force;
+				const loadSeq = ++loadSerialRef.current;
+				if (supersedesPrevious) {
+					activeLoadRef.current = { seq: loadSeq, force, cancel: null };
+					if (previousLoad?.cancel) previousLoad.cancel();
+				}
+				const superseded = () => supersedesPrevious && activeLoadRef.current?.seq !== loadSeq;
+				// mount 与手动刷新均为 force，旧快照可见时显示同一个刷新提示；409 join 不重置 force 状态。
 				const forcedSeq = force ? ++forcedLoadSeqRef.current : 0;
 				if (force) {
 					activeForcedLoadRef.current = forcedSeq;
+					let resolveForcedLoad;
+					const promise = new Promise((resolve) => { resolveForcedLoad = resolve; });
+					activeForcedLoadPromiseRef.current = { seq: forcedSeq, promise, resolve: resolveForcedLoad };
 					setLoading(true);
 				}
 				let json = null;
 				let requestSeq = 0;
 				let pollTimer = null;
-				const waitForPoll = () => new Promise((resolve) => {
+				let cancelPoll = null;
+				const waitForPoll = (interval) => new Promise((resolve) => {
+					let done = false;
 					const finish = () => {
+						if (done) return;
+						done = true;
 						if (pollTimer !== null) clearTimeout(pollTimer);
 						pollTimer = null;
 						if (signal) signal.removeEventListener("abort", finish);
+						if (supersedesPrevious && activeLoadRef.current?.seq === loadSeq) activeLoadRef.current.cancel = null;
+						cancelPoll = null;
 						resolve();
 					};
 					if (cancelled()) { finish(); return; }
+					cancelPoll = finish;
+					if (supersedesPrevious && activeLoadRef.current?.seq === loadSeq) activeLoadRef.current.cancel = finish;
 					if (signal) signal.addEventListener("abort", finish, { once: true });
-					pollTimer = setTimeout(finish, 1200);
+					pollTimer = setTimeout(finish, interval);
 				});
 				try {
 					let path = "/api/usage-stats" + (force ? "?refresh=1" : "");
 					for (let attempt = 0; ; attempt++) {
+						if (cancelled() || superseded()) { json = null; break; }
 						requestSeq = ++summaryRequestSeqRef.current;
 						const res = await fetch(path, { credentials: "same-origin", signal });
-						if (cancelled()) { json = null; break; }
+						if (cancelled() || superseded()) { json = null; break; }
 						if (!res.ok) throw new Error("HTTP " + res.status);
 						json = await res.json();
-						if (cancelled()) { json = null; break; }
+						if (cancelled() || superseded()) { json = null; break; }
 						if (!json || (json.ok === false && json.pending !== true)) throw new Error((json && json.error) || "响应异常");
 						const latest = requestSeq > publishedRequestSeqRef.current;
-						// SWR：refreshing 也先发布手里的旧快照；气泡负责说明数据尚未更新。
+						// freshness scan：refreshing 时立即发布/保留旧快照；所有 force owner（包含 mount）显示气泡。
 						// 后发出的 summary 已发布时，迟到的旧响应只能结束自己的轮询，不能覆盖数据。
 						if (latest && json.pending !== true) {
 							publishedRequestSeqRef.current = requestSeq;
@@ -1965,12 +1997,12 @@ window.__ModuleLoader__.load({
 						}
 						// 服务端首次扫描/强制刷新改成「先回 pending + 进度」，这里轮询等结果，
 						// 首屏不再干等整轮扫描（冷扫描 20s+ 时尤其明显）
-						const waiting = json.pending === true || (force && json.refreshing === true);
+						const waiting = json.pending === true || json.refreshing === true;
 						if (!waiting) break;
 						if (latest && json.progress && json.progress.total) setProgress(json.progress);
 						if (attempt > 400) throw new Error("扫描耗时过长，请稍后点刷新重试");
-						await waitForPoll();
-						if (cancelled()) { json = null; break; }
+						await waitForPoll(json.pending === true || force ? 1200 : 5000);
+						if (cancelled() || superseded()) { json = null; break; }
 						path = "/api/usage-stats";
 					}
 					if (requestSeq < publishedRequestSeqRef.current) json = null;
@@ -1978,10 +2010,17 @@ window.__ModuleLoader__.load({
 					if (!cancelled() && requestSeq === summaryRequestSeqRef.current) setError(String((e && e.message) || e));
 					json = null;
 				} finally {
+					if (cancelPoll !== null) cancelPoll();
 					if (pollTimer !== null) clearTimeout(pollTimer);
 					pollTimer = null;
+					if (supersedesPrevious && activeLoadRef.current?.seq === loadSeq) activeLoadRef.current = null;
 					if (force && activeForcedLoadRef.current === forcedSeq) {
 						activeForcedLoadRef.current = null;
+						const forcedLoad = activeForcedLoadPromiseRef.current;
+						if (forcedLoad?.seq === forcedSeq) {
+							activeForcedLoadPromiseRef.current = null;
+							forcedLoad.resolve(json);
+						}
 						if (!cancelled()) setLoading(false);
 					}
 				}
@@ -2016,7 +2055,9 @@ window.__ModuleLoader__.load({
 			const recover = react.useCallback((staleGeneration) => {
 				if (publishedGenerationRef.current !== staleGeneration) return Promise.resolve(publishedGenerationRef.current);
 				if (!recoveryRef.current) {
-					recoveryRef.current = load(false, viewAbortRef.current)
+					const forcedLoad = activeForcedLoadPromiseRef.current;
+					const recovery = forcedLoad?.promise || load(false, viewAbortRef.current);
+					recoveryRef.current = recovery
 						.then((fresh) => fresh?.generation || (publishedGenerationRef.current !== staleGeneration ? publishedGenerationRef.current : null))
 						.finally(() => { recoveryRef.current = null; });
 				}
@@ -2084,7 +2125,7 @@ window.__ModuleLoader__.load({
 				});
 			};
 
-			if (loading && !data) {
+			if (!data && (loading || !error)) {
 				const label = progress && progress.total > 0
 					? "正在扫描会话 " + progress.done + "/" + progress.total
 					: (progress ? "正在准备扫描会话…" : "统计加载中");

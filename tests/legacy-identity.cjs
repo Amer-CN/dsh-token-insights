@@ -108,6 +108,7 @@ test("warning：usage每桶、turn或message单独有贡献均披露", () => {
     { u: { [DAY]: { model: [0, 1, 0, 0] } } },
     { u: { [DAY]: { model: [0, 0, 1, 0] } } },
     { u: { [DAY]: { model: [0, 0, 0, "1"] } } },
+    { u: { [DAY]: { model: [0, 0, 0, 0, 1] } } },
     { t: { [DAY]: 1 } }, { m: 1 },
   ];
   for (const contribution of contributions) {

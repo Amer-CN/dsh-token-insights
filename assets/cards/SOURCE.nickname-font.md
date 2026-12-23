@@ -5,3 +5,11 @@
 Google Fonts 的设计者字段列为 Google。字体内嵌版权为 `(c) 2017-2024 Adobe (http://www.adobe.com/).` 上游随附许可另载 `Copyright 2012 Google Inc. All Rights Reserved.` 许可为 SIL Open Font License 1.1，完整文本随字体保存在本目录。[上游元数据](https://github.com/google/fonts/blob/main/ofl/notoserifsc/METADATA.pb) · [随附许可](LICENSE.NotoSerifSC.txt) · [上游许可原件](https://github.com/google/fonts/blob/beff1d8226e598dfaf06f9f8312c01021f70e9d2/ofl/notoserifsc/OFL.txt)
 
 文件大小为 2,292 字节，SHA-256 为 `88b7fe629d91161ebf29544507e35d613cf9b0a84ac425104eb3b39754733fd7`。
+
+# Noto Serif SC · Kimi娘
+
+`noto-serif-sc-kiminiang-600.ttf` 同样是 Google Fonts 直接返回的 Noto Serif SC SemiBold 静态 TrueType 子集，字重 600，版本 2.003-H1。`cmap` 包含 K（U+004B）、i（U+0069）、m（U+006D）、娘（U+5A18）和空格（U+0020）。[字体子集请求](https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600&text=Kimi%E5%A8%98%20)
+
+版权与许可同上：SIL Open Font License 1.1，见 [随附许可](LICENSE.NotoSerifSC.txt)。在 `model-card-materials.css` 中以 `KimiArchiveSong` 名称只用于 `[data-model="kimi"]` 的昵称。
+
+文件大小为 2,844 字节，SHA-256 为 `b335db05ca8d057a303ffde190fd0fd7055b6623012c58f95cd694fd66f4cf5b`。

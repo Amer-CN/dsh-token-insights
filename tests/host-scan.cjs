@@ -701,11 +701,8 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
     assert.equal(afterBroken.grandTotal, 10, "读不出来时先保留旧行的贡献");
     assert.equal(afterBroken.sessionCount, 1);
     const stateAfterBroken = readJson(path.join(CACHE4, "usage-stats-state.json"));
-    assert.equal(stateAfterBroken.schema, 4);
-    assert.deepEqual(Object.keys(stateAfterBroken.sessions), [brokenFallbackKey], "只能有回退行");
-    assert.equal(stateAfterBroken.sessions[brokenFallbackKey].id, null);
-    assert.equal(stateAfterBroken.sessions[brokenFallbackKey].cwd, null);
-    assert.deepEqual(Object.keys(stateAfterBroken.sources), [], "读失败的源不进索引");
+    assert.equal(stateAfterBroken.schema, 3, "迁移源读取失败时保留 v3 输入，等待可完整迁移");
+    assert.deepEqual(stateAfterBroken.files, { [fBroken]: seedBrokenRow }, "失败时旧行与 source revision 原样保留");
 
     // 同一路径变成可读：必须替换回退行，而不是并排再加一份
     writeZstd(fBroken, sessionLines(

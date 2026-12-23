@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const { decodePng, laplacianStd } = require('./card-sharpness.cjs');
 const { spawn } = require('node:child_process');
 const { buildCards } = require('../build/cards/build.cjs');
-const { css, runtime } = buildCards();
+const { css, runtime, assets } = buildCards({ write: false });
 const viewportContext = { window: {} };
 require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../build/cards/reference/card-viewport.js'), 'utf8'), viewportContext);
 const claudeHem = Array.from(viewportContext.window.CardViewport.CLAUDE_UR_HEM, ({ x, y }) => ({ x, y }));
@@ -56,10 +56,11 @@ const server = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'text/javascript');
     return res.end(fs.readFileSync(path.join(root, 'build/client.new.js')));
   }
-  const name = req.url.split('/').pop();
+  const prefix = '/api/usage-stats/card-assets/';
+  const name = req.url.startsWith(prefix) ? req.url.slice(prefix.length) : '';
   const file = path.join(root, 'assets/cards', name);
-  if (!fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
-  res.setHeader('Content-Type', name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.png') ? 'image/png' : 'font/ttf');
+  if (!Object.hasOwn(assets, name) || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
+  res.setHeader('Content-Type', assets[name]);
   res.end(fs.readFileSync(file));
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -96,6 +97,8 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
         next: { tier: 'R', days: 7, equiv: 5, ready: true } },
       { key: 'gpt', label: 'GPT', tier: 'N', artwork: true, total: 2234100000, activeDays: 150, equivDays: 150,
         next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+      { key: 'kimi', label: 'Kimi', tier: 'SSR', artwork: true, total: 3210000000, activeDays: 150, equivDays: 150,
+        next: { tier: 'UR', days: 90, equiv: 150, ready: true } },
     ] };
     html = `<!doctype html><meta charset="utf-8"><style>body{margin:0}#app{height:100vh}</style>
       <button id="outside" hidden>Outside</button><div id="app"></div>
@@ -142,7 +145,64 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
     socket.onmessage = ({ data }) => { const packet = JSON.parse(data); if (packet.method === 'Runtime.exceptionThrown') errors.push(packet.params.exceptionDetails.exception?.description || packet.params.exceptionDetails.text); const call = calls.get(packet.id); if (call) { calls.delete(packet.id); packet.error ? call.reject(Error(JSON.stringify(packet.error))) : call.resolve(packet.result); } };
     const send = (method, params = {}) => new Promise((resolve, reject) => { const key = ++id; calls.set(key, { resolve, reject }); socket.send(JSON.stringify({ id: key, method, params })); });
     const ev = async (expression) => { const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text); return result.result.value; };
-    const capturePortrait = async (model, tier = 'UR') => {
+    const waitFor = async (expression, label, attempts = 100) => {
+      for (let index = 0; index < attempts; index++) {
+        assert.deepEqual(errors, [], label);
+        if (await ev(expression)) return;
+        await sleep(35);
+      }
+      throw Error('Timeout: ' + label);
+    };
+    const verifyFocusedMotion = async () => {
+      const move = (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      const press = async (key) => {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key });
+      };
+      const setReduced = async (reduced) => {
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
+        await waitFor(`matchMedia('(prefers-reduced-motion: reduce)').matches === ${reduced}`, 'motion media preference');
+        await waitFor(`document.querySelector('.ust-card-runtime').dataset.reducedMotion === '${reduced}'`, 'sync reduced motion: ' + reduced);
+      };
+      await move(8, 8);
+      const target = await ev(`(()=>{
+        const root=document.querySelector('.card-size'),card=root.querySelector('.card-controller'),surface=root.parentElement;
+        const events=[],light=name=>parseFloat(root.style.getPropertyValue('--'+name));
+        for(const type of ['pointerenter','pointerleave'])surface.addEventListener(type,event=>{if(event.isTrusted)events.push(type)});
+        for(const type of ['focus','blur','keydown'])card.addEventListener(type,event=>{if(event.isTrusted)events.push(event.key||type)});
+        window.readFocusedMotion=()=>{
+          const matrix=new DOMMatrix(getComputedStyle(card).transform);
+          return {events,focused:document.activeElement===card,hovered:surface.matches(':hover'),controller:Boolean(card.vanillaTilt),
+            light:['px','py','distance','edge'].map(light),rotation:Math.max(Math.abs(matrix.m13),Math.abs(matrix.m23)),
+            score:getComputedStyle(root.querySelector('.plain-world'),'::before').backgroundPosition};
+        };
+        card.focus({preventScroll:true});const rect=card.getBoundingClientRect();
+        return {x:rect.left+rect.width*.74,y:rect.top+rect.height*.3,score:readFocusedMotion().score};
+      })()`);
+      await move(target.x, target.y);
+      await waitFor('readFocusedMotion().focused && readFocusedMotion().hovered && readFocusedMotion().rotation > .01', 'Kimi SSR focused hover tilts');
+      await move(8, 8);
+      await waitFor(`readFocusedMotion().focused && !readFocusedMotion().hovered && readFocusedMotion().events.includes('pointerleave')`, 'pointer leaves surface without blurring card');
+      await press('ArrowRight');
+      await press('ArrowUp');
+      await waitFor('readFocusedMotion().light[0] > .02 && readFocusedMotion().light[1] < -.02 && readFocusedMotion().rotation > .01', 'focused tilt moves both light axes');
+      assert.notEqual(await ev('readFocusedMotion().score'), target.score, 'Kimi SSR lunar foil follows the light');
+      await setReduced(true);
+      const paused = await ev('readFocusedMotion()');
+      assert.ok(paused.focused && !paused.hovered && !paused.controller && paused.rotation === 0, 'pause releases tilt while preserving focus');
+      assert.deepEqual(paused.light, [0, 0, 0, 180], 'pause centers --px, --py, --distance and --edge');
+      assert.equal(paused.score, target.score, 'pause recenters the SSR lunar foil');
+      await setReduced(false);
+      const resumed = await ev('readFocusedMotion()');
+      assert.ok(resumed.focused && !resumed.hovered && !resumed.controller, 'pointerleave cleared the hover owner; resuming does not recreate tilt by itself');
+      await press('ArrowRight');
+      await waitFor('readFocusedMotion().controller && readFocusedMotion().rotation > .01 && readFocusedMotion().light[0] > .02 && readFocusedMotion().light[2] > .04', 'ArrowRight restores 3D tilt and light after reduced motion');
+      const restored = await ev('readFocusedMotion()');
+      assert.ok(restored.focused && !restored.hovered, 'resumed keyboard tilt needs neither refocus nor pointer reentry');
+      assert.deepEqual(restored.events, ['focus', 'pointerenter', 'pointerleave', 'ArrowRight', 'ArrowUp', 'ArrowRight'], 'trusted pointer and keyboard sequence with uninterrupted focus');
+      await ev('delete window.readFocusedMotion');
+    };
+    const capturePortrait = async (model, tier) => {
       const geo = await ev(`(()=>{const root=[...document.querySelectorAll('.card-size')].find(card=>card.dataset.model===${JSON.stringify(model)}&&card.dataset.displayTier===${JSON.stringify(tier)}&&card.getClientRects().length);
         const image=root?.querySelector('.character-plane>.character-art>img');if(!image)return null;const rect=image.getBoundingClientRect(),canvas=root.querySelector('canvas.character-render'),plane=image.closest('.character-plane');
         const layout=image.offsetWidth||image.parentElement.offsetWidth||340,base=Number(root.dataset.baseScale)||1,present=Number(root.dataset.presentScale)||1,rest=Number(plane.style.getPropertyValue('--rest-scale'))||1,headroom=present>1?1.15:1.45;
@@ -151,11 +211,12 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
         return {roi:{x:scrollX+rect.x+(cx-rx*1.4)*rect.width,y:scrollY+rect.y+(cy-ry*1.4)*rect.height,w:rx*2.8*rect.width,h:ry*2.8*rect.height},
           rect:{x:rect.x,y:rect.y,w:rect.width,h:rect.height},dpr:devicePixelRatio,raster:{width:canvas?.width||0,height:canvas?.height||0,budget}};})()`);
       assert.ok(geo && geo.roi.w > 2 && geo.roi.h > 2, model + ' ' + tier + ' portrait ROI exists');
-      const screenshot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
+      const screenshot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false,
         clip: { x: geo.roi.x, y: geo.roi.y, width: geo.roi.w, height: geo.roi.h, scale: geo.dpr } });
-      return { ...geo, sharpness: laplacianStd(decodePng(Buffer.from(screenshot.data, 'base64'))) };
+      const portrait = decodePng(Buffer.from(screenshot.data, 'base64'));
+      return { ...geo, pixels: [portrait.width, portrait.height], sharpness: laplacianStd(portrait) };
     };
-    const measurePortraitSharpness = async (model, tier = 'UR') => {
+    const measurePortraitSharpness = async (model, tier) => {
       const raster = await ev(`new Promise(resolve=>{const started=performance.now();const check=()=>{const root=[...document.querySelectorAll('.card-size')].find(card=>card.dataset.model===${JSON.stringify(model)}&&card.dataset.displayTier===${JSON.stringify(tier)}&&card.getClientRects().length),image=root?.querySelector('.character-plane>.character-art>img'),canvas=root?.querySelector('canvas.character-render'),plane=image?.closest('.character-plane');
         if(!image||!canvas){resolve({ready:false,width:canvas?.width||0,budget:0,dpr:devicePixelRatio});return;}
         const layout=image.offsetWidth||image.parentElement.offsetWidth||340,base=Number(root.dataset.baseScale)||1,present=Number(root.dataset.presentScale)||1,rest=Number(plane.style.getPropertyValue('--rest-scale'))||1,headroom=present>1?1.15:1.45;
@@ -184,15 +245,26 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
         ...['x','y','w','h'].map((key)=>Math.abs(rest.roi[key]-flat.roi[key])));
       const ratio = rest.sharpness / flat.sharpness;
       assert.ok(geometryError < .25, model + ' ' + tier + ' sharpness baseline uses the identical artwork ROI: ' + geometryError.toFixed(3) + 'px');
+      assert.deepEqual(rest.pixels, flat.pixels, model + ' ' + tier + ' face capture matches the 2D pixel dimensions');
+      assert.ok(flat.sharpness > 0, model + ' ' + tier + ' forced 2D face contains visible detail');
       assert.ok(ratio >= .9, model + ' ' + tier + ' rest sharpness ' + rest.sharpness.toFixed(2) + ' / 2D baseline ' + flat.sharpness.toFixed(2) + ' = ' + ratio.toFixed(3) + '; raster=' + JSON.stringify(rest.raster) + ', dpr=' + rest.dpr);
       console.log('cards-browser sharpness:', JSON.stringify({ model, tier, dpr: rest.dpr, rest: Number(rest.sharpness.toFixed(2)), flat: Number(flat.sharpness.toFixed(2)), ratio: Number(ratio.toFixed(3)) }));
     };
     const setSharpnessDpr = async (dpr) => {
+      await send('Page.bringToFront');
       await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: dpr, mobile: false });
       // CDP can change devicePixelRatio without firing resize; cross a real CSS width boundary too.
       await send('Emulation.setDeviceMetricsOverride', { width: 899, height: 900, deviceScaleFactor: dpr, mobile: false });
       await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: dpr, mobile: false });
       await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+    };
+    const verifyTierSharpness = async (model, tier) => {
+      await waitFor(`document.querySelector('.card-size[data-model="${model}"][data-display-tier="${tier}"][data-reflect="ready"] .character-art[data-raster-ready="true"]') !== null`, model + ' ' + tier + ' materials ready', 200);
+      for (const dpr of [1, 2]) {
+        await setSharpnessDpr(dpr);
+        assert.equal(await ev('devicePixelRatio'), dpr, model + ' ' + tier + ' sharpness test uses DPR ' + dpr);
+        await measurePortraitSharpness(model, tier);
+      }
     };
     const waitForNoOverflow = async (width) => {
       let stable = 0;
@@ -225,14 +297,14 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       assert.equal(await ev('Boolean(document.querySelector(".ust-card-runtime"))'), false);
       for (let i = 0; i < 3; i++) {
         await ev('document.querySelector("#ust-tab-album").click()');
-        await until('document.querySelectorAll(".ust-card-runtime").length === 3 && [...document.querySelectorAll(".ust-card-runtime")].every(scope=>scope.dataset.reflect === "ready")', 'real React album mount');
-        assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 3, 'StrictMode did not leave duplicate cards');
+        await until('document.querySelectorAll(".ust-card-runtime").length === 4 && [...document.querySelectorAll(".ust-card-runtime")].every(scope=>scope.dataset.reflect === "ready")', 'real React album mount');
+        assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 4, 'StrictMode did not leave duplicate cards');
         assert.deepEqual(await ev(`[...document.querySelectorAll('.card-size')].map(el=>[el.dataset.model,el.querySelector('.archive-number').textContent])`),
-          [['deepseek','398.69'],['gpt','22.34'],['claude','12.34']], 'default usage sort keeps each amount on its own print');
+          [['deepseek','398.69'],['kimi','32.1'],['gpt','22.34'],['claude','12.34']], 'default usage sort keeps each amount on its own print');
         assert.equal(await ev('document.querySelectorAll(".ust-card-back").length'), 1, '其他模型保留待制作卡背');
-        assert.deepEqual(await ev(`[...document.querySelectorAll('.character-plane>.character-art>img')].map(image=>({src:image.getAttribute('src').split('/').pop(),alt:image.alt.includes({claude:'Claude',gpt:'GPT',deepseek:'鲸鱼娘'}[image.closest('.card-size').dataset.model])}))`), [
-          { src: 'deepseek-classic-cutout.png', alt: true }, { src: 'gpt-dragon-cutout.png', alt: true }, { src: 'claude-apprentice-cutout.png', alt: true },
-        ], '真实入口同时挂载三种完整人物');
+        assert.deepEqual(await ev(`[...document.querySelectorAll('.character-plane>.character-art>img')].map(image=>({src:image.getAttribute('src').split('/').pop(),alt:image.alt.includes({claude:'Claude',gpt:'GPT',deepseek:'鲸鱼娘',kimi:'Kimi娘'}[image.closest('.card-size').dataset.model])}))`), [
+          { src: 'deepseek-classic-cutout.png', alt: true }, { src: 'kimi-cutout.png', alt: true }, { src: 'gpt-dragon-cutout.png', alt: true }, { src: 'claude-apprentice-cutout.png', alt: true },
+        ], '真实入口同时挂载四种完整人物');
         await until(`[...document.querySelectorAll('.card-size[data-model="claude"] .character-plane>.character-art>img,.card-size[data-model="claude"] .folio-clawd')].length===2&&[...document.querySelectorAll('.card-size[data-model="claude"] .character-plane>.character-art>img,.card-size[data-model="claude"] .folio-clawd')].every(image=>image.complete&&image.naturalWidth>0)`, 'Claude portrait and mascot assets load');
         const claudeImages = await ev(`[...document.querySelectorAll('.card-size[data-model="claude"] .character-plane>.character-art>img,.card-size[data-model="claude"] .folio-clawd')].map(image=>({name:image.className,src:image.getAttribute('src'),width:image.naturalWidth}))`);
         assert.ok(claudeImages.some(image=>image.name.split(' ').includes('folio-clawd')&&image.src==='/api/usage-stats/card-assets/claude-code-mascot.svg'&&image.width>0), 'Claude mascot uses its allowlisted same-origin asset');
@@ -251,6 +323,17 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       await until(`!document.querySelector('.ust-flight') && document.querySelector('.card-size[data-model="gpt"]')?.dataset.displayTier === 'R' && document.querySelector('[aria-label="GPT 收藏卡"] .ust-card-runtime')?.dataset.reflect === 'ready'`, 'React GPT N to R upgrade');
       assert.equal(await ev(`document.querySelector('[aria-label="GPT 收藏卡"] .archive-number').textContent`), '22.34', 'GPT upgrade preserves its own cumulative amount');
       assert.equal(await ev(`fixture.cards.cards.find(card=>card.key==='claude').tier`), 'N', 'GPT upgrade does not alter Claude');
+      await ev(`document.querySelector('[aria-label="Kimi 收藏卡"] .ust-card-action-row button').click()`);
+      await until(`!document.querySelector('.ust-flight') && document.querySelector('.card-size[data-model="kimi"]')?.dataset.displayTier === 'UR' && document.querySelector('[aria-label="Kimi 收藏卡"] .ust-card-runtime')?.dataset.reflect === 'ready'`, 'React Kimi SSR to UR upgrade');
+      assert.equal(await ev(`fixture.cards.cards.find(card=>card.key==='gpt').tier`), 'R', 'Kimi upgrade does not alter GPT');
+      await ev(`document.querySelector('[aria-label="查看 Kimi 历史卡面，当前 UR"]').click()`);
+      await until(`document.querySelector('.ust-tierview .card-size[data-model="kimi"]')?.dataset.displayTier === 'UR'`, 'Kimi history view');
+      await ev(`document.querySelector('[aria-label="查看 SSR 卡面"]').click()`);
+      await until(`document.querySelector('.ust-tierview .card-size[data-model="kimi"]')?.dataset.displayTier === 'SSR' && document.querySelector('.ust-tierview .ust-card-runtime')?.dataset.reflect === 'ready'`, 'Kimi history SSR');
+      assert.deepEqual(await ev(`['.archive-brand','.archive-name','.archive-number'].map(selector=>document.querySelector('.ust-tierview '+selector).textContent)`), ['Kimi', 'Kimi娘', '32.1']);
+      assert.equal(await ev(`fixture.cards.cards.find(card=>card.key==='kimi').tier`), 'UR', 'viewing Kimi history leaves the earned tier intact');
+      await ev('document.querySelector(".ust-tierview-close").click()');
+      await until('!document.querySelector(".ust-tierview")', 'close Kimi history');
       for (const tier of ['R', 'SR', 'SSR', 'UR']) {
         await ev(`document.querySelector('[aria-label="Claude 收藏卡"] .ust-card-action-row button').click()`);
         await until(`!document.querySelector('.ust-flight') && document.querySelector('.card-size[data-model="claude"]')?.dataset.displayTier === '${tier}' && document.querySelector('[aria-label="Claude 收藏卡"] .ust-card-runtime')?.dataset.reflect === 'ready'`, 'React upgrade ' + tier);
@@ -283,7 +366,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       await sleep(150);
       assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 0);
       assert.deepEqual(errors, []);
-      console.log('cards-browser: PASS (assembled plugin + React 18 StrictMode / GPT + Claude + DeepSeek / repeated mount / GPT N→R and Claude N→UR / history + replay / popover / cleanup)');
+      console.log('cards-browser: PASS (assembled plugin + React 18 StrictMode / DeepSeek + GPT + Claude + Kimi / repeated mount / GPT N→R, Kimi SSR→UR and Claude N→UR / history + replay / popover / cleanup)');
       return;
     }
     const ready = `document.querySelector('.ust-card-runtime[data-reflect="ready"] .card-size[data-viewport-rule]')`;
@@ -367,13 +450,9 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
          return {projection:a.length,depth:b.length,flat:scene.classList.contains('is-flat'),rasterActive:scene.classList.contains('is-raster-active'),error:a.length&&a.length===b.length&&delta.every(Number.isFinite)?Math.max(...delta):Infinity};})()`);
        assert.ok(clips.projection>0&&clips.error<.1,`${tier} aperture stays fixed while the raster canvas is always active: ${JSON.stringify(clips)}`);
        assert.equal(clips.rasterActive,!clips.flat,`${tier} keeps the raster canvas active at rest when it uses 3D`);
+       if (!process.env.CARD_FULL_PAGE) await verifyTierSharpness('deepseek', tier);
     }
     if (!process.env.CARD_FULL_PAGE) {
-      for (const dpr of [1, 2]) {
-        await setSharpnessDpr(dpr);
-        assert.equal(await ev('devicePixelRatio'), dpr, 'DeepSeek sharpness test uses DPR ' + dpr);
-        await measurePortraitSharpness('deepseek');
-      }
       await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 2, mobile: false });
       await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
       for (const tier of ['N', 'R', 'SR', 'SSR', 'UR']) {
@@ -414,11 +493,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
           assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true, 'Claude ' + tier + ' no document overflow ' + width);
           assert.equal(await ev('document.querySelector(".ust-page").scrollWidth <= document.querySelector(".ust-page").clientWidth'), true, 'Claude ' + tier + ' no pane overflow ' + width);
         }
-      }
-      for (const dpr of [1, 2]) {
-        await setSharpnessDpr(dpr);
-        assert.equal(await ev('devicePixelRatio'), dpr, 'Claude sharpness test uses DPR ' + dpr);
-        await measurePortraitSharpness('claude');
+        await verifyTierSharpness('claude', tier);
       }
       for (const tier of ['N', 'R', 'SR', 'SSR', 'UR']) {
         await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 2, mobile: false });
@@ -474,10 +549,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
         const projection = await ev('(' + readPortraitProjection.toString() + ')(' + JSON.stringify(boundary) + ',"gpt")');
         assert.equal(projection.points, boundary.length, 'GPT ' + tier + ' retains its complete frame boundary');
         assert.ok(projection.error < .25, 'GPT ' + tier + ' aperture follows its frame without overflow: ' + projection.error.toFixed(4) + 'px');
-        for (const dpr of [1, 2]) {
-          await setSharpnessDpr(dpr);
-          await measurePortraitSharpness('gpt', tier);
-        }
+        await verifyTierSharpness('gpt', tier);
         for (const width of [320, 390, 768, 1280]) {
           await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 2, mobile: false });
           await waitForNoOverflow(width);
@@ -500,6 +572,60 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
           assert.ok(new Set(motionProjection.map(sample => sample.transform)).size > 4, 'GPT ' + tier + ' clip check observes real spring movement');
           assert.ok(motionProjection.every(sample => sample.points === boundary.length && sample.error < .25), 'GPT ' + tier + ' clip is current in the same spring frame: ' + Math.max(...motionProjection.map(sample => sample.error)).toFixed(4) + 'px');
         }
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 2, mobile: false });
+      for (const tier of ['N', 'R', 'SR', 'SSR', 'UR']) {
+        await ev(`instance.destroy();instance=mountCollectibleCard(document.querySelector('.face'),{family:'kimi',tier:'${tier}',usage:'32.1亿'})`);
+        await waitFor(`document.querySelector('.card-size[data-model="kimi"][data-reflect="ready"][data-viewport-rule="card-boundary"] .character-art[data-raster-ready="true"]') !== null`, 'Kimi ' + tier + ' portrait, reflectance and aperture', 200);
+        const kimi = await ev(`(async()=>{
+          const card=document.querySelector('.card-size'),portrait=card.querySelector('.character-plane'),image=portrait.querySelector('.character-art>img');
+          const world=card.querySelector('.background-plane>.world-clip>.plain-world'),back=world.closest('.plane'),frame=card.querySelector('.frame-plane'),scene=card.querySelector('.scene'),wordmark=world.querySelector(':scope>.background-wordmark');
+          const nickname=card.querySelector('.archive-name'),fonts=await document.fonts.load('600 20px KimiArchiveSong',nickname.textContent);
+          const score=getComputedStyle(world,'::before'),moon=getComputedStyle(world,'::after'),stamp=getComputedStyle(card.querySelector('.distant-plane'),'::before');
+          const depth=plane=>parseFloat(plane.style.getPropertyValue('--z'));
+          return {
+            identity:[card.dataset.displayTier,card.querySelector('.archive-brand').textContent,nickname.textContent,card.querySelector('[data-critical="serial"]').textContent,card.querySelector('.archive-number').textContent],
+            art:[image.getAttribute('src'),image.naturalWidth,image.naturalHeight,image.alt.includes('Kimi娘')],
+            font:fonts.some(font=>font.status==='loaded')&&getComputedStyle(nickname).fontFamily.startsWith('KimiArchiveSong'),
+            wordmark:[card.querySelectorAll('.background-wordmark').length,wordmark.textContent,getComputedStyle(wordmark).zIndex,getComputedStyle(wordmark).mixBlendMode],
+            behind:Boolean(back.compareDocumentPosition(portrait)&Node.DOCUMENT_POSITION_FOLLOWING)&&!portrait.contains(wordmark),
+            depths:[depth(back),depth(portrait),depth(frame)],flat:scene.classList.contains('is-flat'),restProjection:card.classList.contains('is-resting-projection'),
+            planeProjection:[portrait,frame].map(plane=>({transform:getComputedStyle(plane).transform,zoom:parseFloat(getComputedStyle(plane).zoom)||1,scale:Number(plane.style.getPropertyValue('--rest-scale'))||1})),
+            paintOrder:[...scene.children].indexOf(portrait)-[...scene.children].indexOf(frame),
+            raster:getComputedStyle(portrait.querySelector('.character-render')).display,
+            mark:getComputedStyle(card).getPropertyValue('--model-mark'),stamp:stamp.maskImage,moon:moon.maskImage,
+            score:[score.maskImage,score.maskSize,score.maskRepeat],
+            energy:['.energy-field','.energy-motes','.energy-trail','.energy-crest'].map(selector=>card.querySelectorAll(selector).length)
+          };
+        })()`);
+        assert.deepEqual(kimi.identity, [tier, 'Kimi', 'Kimi娘', 'KM · 004', '32.1'], 'Kimi tier and cumulative usage');
+        assert.deepEqual(kimi.art, ['/api/usage-stats/card-assets/kimi-cutout.png', 1152, 2048, true], 'Kimi ' + tier + ' uses the full-resolution cutout');
+        assert.equal(kimi.font, true, 'Kimi ' + tier + ' loads its nickname font');
+        assert.deepEqual(kimi.wordmark, [1, 'KIMI', 'auto', 'normal'], 'Kimi ' + tier + ' keeps a single background wordmark without foreground blending');
+        assert.equal(kimi.behind, true, 'Kimi ' + tier + ' prints the wordmark before the portrait');
+        assert.equal(kimi.flat, tier === 'N');
+        assert.equal(kimi.restProjection, true, 'Kimi ' + tier + ' uses the production face-on projection');
+        assert.ok(kimi.planeProjection.every(plane=>plane.transform==='none'&&Math.abs(plane.zoom-plane.scale)<.001), 'Kimi ' + tier + ' preserves per-plane size compensation at rest');
+        const [backgroundZ, portraitZ, frameZ] = kimi.depths;
+        if (tier === 'N') assert.deepEqual(kimi.depths, [0, 0, 0], 'Kimi N keeps flat paint order');
+        else {
+          assert.ok(backgroundZ < portraitZ, 'Kimi ' + tier + ' keeps the wordmark behind the portrait in 3D');
+          assert.ok(tier === 'UR' ? portraitZ > frameZ : portraitZ < frameZ, 'Kimi ' + tier + ' only raises the UR portrait above the frame in 3D');
+        }
+        assert.ok(tier === 'UR' ? kimi.paintOrder > 0 : kimi.paintOrder < 0, 'Kimi ' + tier + ' only paints the UR portrait over the frame at rest');
+        assert.equal(kimi.raster, tier === 'N' ? 'none' : 'block', 'Kimi ' + tier + ' uses the production raster policy');
+        assert.ok(kimi.mark.includes('/api/usage-stats/card-assets/kimi-mark-pattern.svg'));
+        assert.ok(kimi.stamp.includes('/api/usage-stats/card-assets/kimi-mark.svg'));
+        assert.ok(kimi.moon.includes('/api/usage-stats/card-assets/kimi-lunar-engraving.svg'));
+        assert.deepEqual(kimi.energy, tier === 'UR' ? [1, 1, 1, 1] : [0, 0, 0, 0], 'Kimi ' + tier + ' energy group is UR only');
+        await verifyTierSharpness('kimi', tier);
+        if (tier === 'SSR') {
+          assert.deepEqual(kimi.score, [`url("http://127.0.0.1:${server.address().port}/api/usage-stats/card-assets/kimi-ssr-lunar-scorefield.svg")`, '100% 100%', 'no-repeat'], 'Kimi SSR shows one untiled lunar score');
+          await ev(`Promise.all(['kimi-mark.svg','kimi-mark-pattern.svg','kimi-lunar-engraving.svg','kimi-ssr-lunar-scorefield.svg'].map(async name=>{
+            const image=new Image();image.src='/api/usage-stats/card-assets/'+name;await image.decode();
+          }))`);
+          await verifyFocusedMotion();
+        } else assert.ok(!kimi.score[0].includes('kimi-ssr-lunar-scorefield.svg'), 'Kimi SSR score is absent from ' + tier);
       }
       if(process.env.CARD_TEST_TRACE) await ev(`window.__cardErrors=[];addEventListener('error',e=>__cardErrors.push('error: '+(e.message||e.target?.src||e.type)),true);addEventListener('unhandledrejection',e=>__cardErrors.push('rejection: '+(e.reason?.stack||e.reason)))`);
       await ev(`instance.destroy();window.multiHosts=Array.from({length:3},()=>{const host=document.createElement('div');host.className='face';document.querySelector('.ust-page').appendChild(host);return host});
@@ -539,14 +665,6 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
     if (!process.env.CARD_FULL_PAGE) {
       await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 2, mobile: false });
       await sleep(180);
-      const waitFor = async (expression, label, attempts = 100) => {
-        for (let index = 0; index < attempts; index++) {
-          assert.deepEqual(errors, [], label);
-          if (await ev(expression)) return;
-          await sleep(35);
-        }
-        throw Error('Timeout: ' + label);
-      };
       await ev(`window.__cardDiagnostics=(()=>{
         const root=document.querySelector('.card-size'),card=root.querySelector('.card-controller'),canvas=root.querySelector('canvas.character-render');
         const image=root.querySelector('.character-plane>.character-art>img'),scene=root.querySelector('.scene');
@@ -878,6 +996,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
     await ev('instance.destroy()'); await sleep(100);
     assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 0);
     assert.deepEqual(errors, []);
-    console.log('cards-browser: PASS (DeepSeek + Claude + GPT five tiers / GPT 10 same-projection sharpness states / tier parity / same-frame clipping / 320–1280 / raster budget / frame cadence / stable light + zoom / interrupt + reduced motion / scoped cleanup)');
+    console.log(process.env.CARD_FULL_PAGE ? 'cards-browser: PASS (full pane / DeepSeek five tiers / 320–1280 / popover / cleanup)' :
+      'cards-browser: PASS (DeepSeek + Claude + GPT + Kimi five tiers / 40 same-projection sharpness states / Kimi background + SSR lunar foil / tier parity / same-frame clipping / 320–1280 / raster budget / frame cadence / stable light + zoom / interrupt + reduced motion + focused keyboard restore / scoped cleanup)');
   } finally { socket?.close(); browser.kill(); server.close(); }
 })().catch((error) => { console.error(error); server.close(); process.exitCode = 1; });

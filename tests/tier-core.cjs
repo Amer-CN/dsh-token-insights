@@ -1,5 +1,6 @@
 /* 卡册等级门槛 adaptive-v1：家族归并、B/d/e、只允许逐级手动升级 */
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -22,6 +23,172 @@ const { pathToFileURL } = require('node:url');
       if (other) byModel.push({ model: otherModel, total: other });
       return { date: `2026-01-${String(i + 1).padStart(2, '0')}`, total: ds + other, byModel };
     });
+
+  check('公开系列自动合卡，渠道名和原始统计明细均保留', () => {
+    const days = [
+      { date: '2026-12-01', total: 100, byModel: [
+        { model: '代理/miniMAX-M2.5:free', total: 30 }, { model: '高速MiniMaxM3.1-官转', total: 20 },
+        { model: 'agnes-2.0-flash', total: 40 }, { model: 'inclusionAI/Ling-3.2-air', total: 10 },
+      ] },
+      { date: '2026-12-02', total: 100, byModel: [{ model: 'MiniMax-M4', total: 100 }] },
+    ];
+    const snapshot = structuredClone(days);
+    const view = buildCards(days, null);
+    assert.deepEqual(view.cards.map(c => [c.label, c.total, c.activeDays, c.tier, c.artwork]), [
+      ['MiniMax', 150, 2, 'N', false], ['Agnes', 40, 1, 'N', false], ['Ling', 10, 1, 'N', false],
+    ]);
+    assert.deepEqual(view.cards[0].models, ['MiniMax-M4', '代理/miniMAX-M2.5:free', '高速MiniMaxM3.1-官转']);
+    assert.deepEqual(days, snapshot);
+    assert.equal(view.mapping.models.length, 5);
+    assert.ok(view.mapping.models.every(row => row.automatic.known && !row.manual));
+  });
+
+  check('新增家族只合并自己的旧单模型卡，不借用渠道、其他型号或已改配的等级', () => {
+    const id = 'gemini/Ling-3.2-air';
+    const hash = (raw) => 'model-' + createHash('sha256').update(raw).digest('hex');
+    const days = [{ date: '2026-12-01', total: 100, byModel: [id, 'Ling-Flash-2.0', 'Ling-1T', 'gemini-2.5-pro', 'ling/step-3'].map(model => ({ model, total: 20 })) }];
+    const state = normalizeCardState({ revision: 8, modelFamilies: { 'Ling-1T': 'agnes' }, families: {
+      gemini: { tier: 'UR', history: [{ tier: 'UR', at: 7 }] },
+      ling: { tier: 'R', history: [{ tier: 'R', at: 1 }] },
+      [hash('Ling-Flash-2.0')]: { tier: 'SR', history: [{ tier: 'R', at: 1 }, { tier: 'SR', at: 2 }] },
+      [hash('Ling-1T')]: { tier: 'SSR', history: [{ tier: 'SSR', at: 3 }] },
+    } });
+    const migrated = core.preserveReclassifiedCardTiers(days, state);
+    assert.deepEqual(migrated.families.ling, { tier: 'SR', history: [{ tier: 'R', at: 1 }, { tier: 'SR', at: 2 }] });
+    assert.equal(migrated.families.gemini.tier, 'UR');
+    assert.equal(migrated.families.step, undefined);
+    assert.equal(migrated.families.agnes, undefined);
+    assert.equal(migrated.families[hash('Ling-Flash-2.0')].tier, 'SR');
+    assert.equal(state.families.ling.tier, 'R');
+    assert.deepEqual(core.preserveReclassifiedCardTiers(days, migrated), migrated);
+  });
+
+  check('Muse 明确系列名自动识别，不需要逐个人工归属', () => {
+    const models = ['muse', 'muse-large', 'Muse-Preview', 'MUSE2.1', 'provider/muse-2.1:free', '[特价]Muse Large', 'deepseek/muse-preview'];
+    for (const model of models) assert.deepEqual(familyOf(model), { key: 'muse', label: 'Muse' }, model);
+    for (const model of ['amusement-engine', 'museum-v1', 'muses-preview', 'hungerg']) {
+      assert.notEqual(familyOf(model).key, 'muse', model + ' 不是独立 Muse 系列词');
+    }
+    assert.equal(familyOf('muse/gpt-5').key, 'gpt', '明确模型名优先于供应商前缀');
+    assert.equal(familyOf('muse-large', { 'muse-large': 'step' }).key, 'step', '已保存人工归属优先');
+  });
+
+  check('Muse 跨版本归一张卡，同日不重复累计活跃日', () => {
+    const days = [
+      { date: '2026-12-01', total: 100, byModel: [{ model: 'muse-large', total: 40 }, { model: 'Muse-Preview', total: 60 }] },
+      { date: '2026-12-02', total: 100, byModel: [{ model: 'provider/muse-2.1:free', total: 100 }] },
+    ];
+    const snapshot = JSON.stringify(days);
+    const view = buildCards(days, null);
+    assert.deepEqual(view.cards.map(({ key, total, activeDays, tier, artwork }) => ({ key, total, activeDays, tier, artwork })), [
+      { key: 'muse', total: 200, activeDays: 2, tier: 'N', artwork: false },
+    ]);
+    assert.deepEqual(view.cards[0].models, ['Muse-Preview', 'muse-large', 'provider/muse-2.1:free']);
+    assert.ok(view.mapping.models.every((row) => row.automatic.known && !row.manual));
+    assert.ok(view.mapping.families.some(({ key, label }) => key === 'muse' && label === 'Muse'));
+    const changed = core.setModelFamily(days, null, 'Muse-Preview', 'muse');
+    assert.equal(changed.ok, true, 'Muse 同时是合法人工目标');
+    assert.equal(changed.state.modelFamilies['Muse-Preview'], 'muse');
+    assert.equal(JSON.stringify(days), snapshot, '不改原始逐模型统计');
+  });
+
+  check('Muse 归并保留旧完整名称哈希卡级、历史和已有 Muse 卡级', () => {
+    const oldKey = (model) => 'model-' + createHash('sha256').update(model, 'utf8').digest('hex');
+    const days = [{ date: '2026-12-01', total: 100, byModel: [{ model: 'muse-large', total: 50 }, { model: 'Muse-Preview', total: 50 }] }];
+    const saved = normalizeCardState({ revision: 7, families: {
+      [oldKey('muse-large')]: { tier: 'SR', history: [{ tier: 'R', at: 1 }, { tier: 'SR', at: 2 }] },
+      [oldKey('Muse-Preview')]: { tier: 'R', history: [{ tier: 'R', at: 1 }] },
+      muse: { tier: 'R', history: [{ tier: 'R', at: 3 }] },
+    } });
+    const original = JSON.stringify(saved);
+    const migrated = core.preserveReclassifiedCardTiers(days, saved);
+    assert.equal(buildCards(days, saved).cards[0].tier, 'SR');
+    assert.equal(migrated.families.muse.tier, 'SR');
+    assert.deepEqual(migrated.families.muse.history, [{ tier: 'R', at: 1 }, { tier: 'SR', at: 2 }, { tier: 'R', at: 3 }]);
+    assert.equal(migrated.revision, 7);
+    assert.equal(migrated.families[oldKey('muse-large')].tier, 'SR', '旧记录保留');
+    assert.equal(JSON.stringify(saved), original, '调用者状态不变');
+    assert.deepEqual(core.preserveReclassifiedCardTiers(days, migrated), migrated, '重复归并幂等');
+    const higher = normalizeCardState({ ...saved, families: { ...saved.families, muse: { tier: 'UR', history: [] } } });
+    assert.equal(buildCards(days, higher).cards[0].tier, 'UR', '已有更高 Muse 等级不降');
+  });
+
+  check('首次把旧哈希 Muse 卡手动指定到别家时保留该精确模型卡级', () => {
+    const model = 'muse-large';
+    const oldKey = 'model-' + createHash('sha256').update(model, 'utf8').digest('hex');
+    const days = [{ date: '2026-12-01', total: 100, byModel: [{ model, total: 100 }] }];
+    const saved = normalizeCardState({ families: {
+      [oldKey]: { tier: 'SSR', history: [{ tier: 'R', at: 2 }, { tier: 'SSR', at: 5 }] },
+    } });
+    const changed = core.setModelFamily(days, saved, model, 'step');
+    assert.equal(changed.ok, true);
+    assert.equal(changed.state.families.step?.tier, 'SSR');
+    assert.deepEqual(changed.state.families.step?.history, [{ tier: 'R', at: 2 }, { tier: 'SSR', at: 5 }]);
+    assert.equal(changed.state.families[oldKey].tier, 'SSR', 'legacy per-model source remains intact');
+  });
+
+  check('Muse 首次手动归属按来源分别合并精确哈希和独立家族卡级', () => {
+    const model = 'muse-large';
+    const hashKey = (id) => 'model-' + createHash('sha256').update(id, 'utf8').digest('hex');
+    const sharedDays = [{ date: '2026-12-01', total: 100, byModel: [
+      { model, total: 50 }, { model: 'Muse-Preview', total: 50 },
+    ] }];
+    const isolatedDays = [{ date: '2026-12-01', total: 100, byModel: [{ model, total: 100 }] }];
+    const shared = normalizeCardState({ families: {
+      [hashKey(model)]: { tier: 'SSR', history: [{ tier: 'SSR', at: 5 }] },
+      [hashKey('Muse-Preview')]: { tier: 'UR', history: [{ tier: 'UR', at: 9 }] },
+      muse: { tier: 'UR', history: [{ tier: 'UR', at: 10 }] },
+    } });
+    const isolated = normalizeCardState({ families: {
+      [hashKey(model)]: { tier: 'SSR', history: [{ tier: 'SSR', at: 5 }] },
+      muse: { tier: 'R', history: [{ tier: 'R', at: 1 }] },
+      step: { tier: 'SR', history: [{ tier: 'SR', at: 3 }] },
+    } });
+    const first = core.setModelFamily(sharedDays, shared, model, 'step');
+    const second = core.setModelFamily(isolatedDays, isolated, model, 'step');
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    assert.deepEqual([first.state.families.step?.tier, second.state.families.step?.tier], ['SSR', 'SSR'],
+      '共享的 Muse 家族不能阻止精确哈希迁移，较低家族等级不能遮住精确旧等级');
+    assert.deepEqual(first.state.families.step.history, [{ tier: 'SSR', at: 5 }], '不带走共享 Muse 或其他型号的等级');
+    assert.deepEqual(second.state.families.step.history, [{ tier: 'R', at: 1 }, { tier: 'SR', at: 3 }, { tier: 'SSR', at: 5 }]);
+    assert.equal(first.state.families.muse.tier, 'UR', '共享来源记录仍保留');
+    const again = core.setModelFamily(sharedDays, first.state, model, 'glm');
+    assert.equal(again.state.families.glm, undefined, '再次改配不重复转移精确哈希卡级');
+  });
+
+  check('Muse 新规则不虚构历史来源，也不从供应商前缀借用卡级', () => {
+    const days = [{ date: '2026-12-01', total: 100, byModel: [
+      { model: 'muse/step-3', total: 50 }, { model: 'muse-large', total: 50 },
+    ] }];
+    const saved = normalizeCardState({ families: {
+      muse: { tier: 'SSR', history: [{ tier: 'SSR', at: 4 }] },
+      step: { tier: 'R', history: [{ tier: 'R', at: 1 }] },
+    } });
+    const view = buildCards(days, saved);
+    assert.equal(familyOf('muse/step-3').key, 'step');
+    assert.equal(view.cards.find((card) => card.key === 'step').tier, 'R', '从未重分类的 Step 不继承 Muse 等级');
+    assert.equal(view.cards.find((card) => card.key === 'muse').tier, 'SSR');
+    const previousStepDays = [{ date: '2026-12-01', total: 100, byModel: [{ model: 'step/muse-preview', total: 100 }] }];
+    const previousStep = normalizeCardState({ families: { step: { tier: 'SR', history: [{ tier: 'SR', at: 3 }] } } });
+    assert.deepEqual(buildCards(previousStepDays, previousStep).cards.map(({ key, tier }) => [key, tier]), [['muse', 'SR']],
+      '真实旧版按 Step 前缀归类的模型重分类后保留其旧记录');
+  });
+
+  check('Muse 自动识别不改人工归属，不复制曾经手动归属的卡级', () => {
+    const model = 'muse-large';
+    const oldKey = 'model-' + createHash('sha256').update(model, 'utf8').digest('hex');
+    const days = [{ date: '2026-12-01', total: 100, byModel: [{ model, total: 100 }] }];
+    const saved = normalizeCardState({ modelFamilies: { [model]: 'step' }, families: {
+      [oldKey]: { tier: 'SSR', history: [{ tier: 'SSR', at: 4 }] },
+      step: { tier: 'R', history: [{ tier: 'R', at: 1 }] },
+    } });
+    assert.deepEqual(buildCards(days, saved).cards.map(({ key, tier }) => [key, tier]), [['step', 'R']]);
+    const removed = core.setModelFamily(days, saved, model, null);
+    assert.equal(removed.ok, true);
+    assert.deepEqual(buildCards(days, removed.state).cards.map(({ key, tier }) => [key, tier]), [['muse', 'N']]);
+    assert.equal(removed.state.families.step.tier, 'R');
+  });
 
   check('Claude 系列别名：Opus、Sonnet、Haiku 按独立词归并', () => {
     assert.equal(familyOf('Quick Opus 5.5 · quick2').key, 'claude');
@@ -110,8 +277,8 @@ const { pathToFileURL } = require('node:url');
     assert.equal(familyOf('gpt-5-codex').key, 'gpt');
     assert.equal(familyOf('claude-opus-4').key, 'claude');
     assert.equal(familyOf('hy3-preview').key, 'hunyuan');
-    assert.equal(familyOf('muse-large').label, 'muse-large');
-    assert.notEqual(familyOf('muse-large').key, familyOf('muse-preview').key);
+    assert.equal(familyOf('muse-large').label, 'Muse');
+    assert.equal(familyOf('muse-large').key, familyOf('muse-preview').key);
     assert.equal(familyOf('').key, 'unknown');
   });
 

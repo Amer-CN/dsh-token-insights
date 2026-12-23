@@ -61,8 +61,8 @@
       print.appendChild(frame.querySelector('.ur-art-window'));
       scene.insertBefore(print,scene.querySelector('.character-plane'));
     }
-    const world=scene.querySelector('.sea-world,.manuscript-world,.dragon-world');
-    if(world){
+    const world=scene.querySelector('.sea-world,.manuscript-world,.dragon-world,.plain-world');
+    if(world&&material.wordmark.length){
       const wordmark=document.createElement('span');
       wordmark.className='background-wordmark';
       wordmark.setAttribute('aria-hidden','true');

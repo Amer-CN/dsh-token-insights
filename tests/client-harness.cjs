@@ -605,8 +605,8 @@ function createHarness(options = {}) {
     URLSearchParams,
     localStorage: storage,
     setTimeout: (fn, ms) => {
-      // 轮询使用虚拟时钟：测试无需真等 1200ms，也不会在断言旧快照时偷偷推进到新一代。
-      if (ms === 1200) {
+      // summary 轮询使用虚拟时钟：pending / force 为 1200ms，后台 SWR 为 5000ms。
+      if (ms === 1200 || ms === 5000) {
         const timer = { id: pollTimers.length + 1, ms, fn, due: clock + ms, cancelled: false };
         pollTimers.push(timer);
         scheduledTimers.push(timer);

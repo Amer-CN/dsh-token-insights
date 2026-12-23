@@ -25,4 +25,4 @@
 
 真实 React 模式要求目录内有同版本的 `react.development.js` 与 `react-dom.development.js`（UMD）。本次用临时目录中的 React/ReactDOM 18.3.1，来源分别是 `https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.development.js`、`https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.development.js`。它们仅为本地测试提供，不入库、不加入插件依赖；浏览器从测试本地 HTTP 服务加载，测试不读写 DSH profile、不调用真实升级接口。
 
-边界：这是独立无头 Edge 中的真实 React 集成测试，不是用户实际 DSH 窗口的复验。前端修复已重新合成到部署目录；用户刷新 DSH 页面即可加载，不需要再重启宿主。
+边界：这是独立无头 Edge 中的真实 React 集成测试，不是用户实际 DSH 窗口的复验。报告记录的前端修复当时已合成到 link 目录；此历史句子不证明 2026-12-20 后本地修正已进入当前运行页。宿主 ESM 与客户端加载应以实际重载和页面检查为准。

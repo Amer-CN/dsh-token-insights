@@ -18,6 +18,11 @@ for (let i = 0; i < 150; i++) {
     data: { turn: i, step: i, message: { role: 'assistant', source: { provider: 'p', model: 'deepseek-v4' } }, usage: { inputTokens: 100 } } });
   if (i < 7) events.push({ type: 'assistant/message', seq: i + 150, time,
     data: { turn: i + 150, step: i + 150, message: { role: 'assistant', source: { provider: 'p', model: 'muse-large' } }, usage: { inputTokens: 100 } } });
+  for (const [model, inputTokens, offset] of [['relay/kimi-k2', 45, 0], ['moonshot-v1-8k', 25, 1]]) {
+    const sequence = 2000 + i * 2 + offset;
+    events.push({ type: 'assistant/message', seq: sequence, time,
+      data: { turn: sequence, step: sequence, message: { role: 'assistant', source: { provider: 'p', model } }, usage: { inputTokens } } });
+  }
 }
 for (let day = 0; day < 210; day++) {
   const time = start + (day + 150) * 86400000;
@@ -72,6 +77,17 @@ async function call(routes, url, method = 'GET', input, contentType = 'applicati
   assert.equal(gpt.tier, 'N', 'historical usage does not automatically upgrade the newly completed artwork');
   assert.equal(gpt.eligible, 'UR');
   assert.deepEqual(gpt.next, { tier: 'R', days: 7, equiv: 5, ready: true });
+  const kimiCards = summary.cards.cards.filter((card) => card.key === 'kimi');
+  assert.equal(kimiCards.length, 1, 'Kimi and Moonshot share one card');
+  const [kimi] = kimiCards;
+  assert.deepEqual(kimi.models, ['moonshot-v1-8k', 'relay/kimi-k2']);
+  assert.equal(kimi.total, 10500);
+  assert.equal(kimi.activeDays, 150, 'aliases on the same day count once');
+  assert.equal(kimi.equivDays, 150);
+  assert.equal(kimi.artwork, true, 'Kimi can use its existing usage to earn tiers');
+  assert.equal(kimi.tier, 'N', 'existing usage does not auto-upgrade newly available artwork');
+  assert.equal(kimi.eligible, 'UR');
+  assert.deepEqual(kimi.next, { tier: 'R', days: 7, equiv: 5, ready: true });
   const url = '/api/usage-stats/cards/upgrade';
   assert.equal((await call(routes, url)).statusCode, 405);
   assert.equal((await call(routes, url, 'POST', {}, 'text/plain')).statusCode, 415);
@@ -91,21 +107,34 @@ async function call(routes, url, method = 'GET', input, contentType = 'applicati
   assert.equal((await call(restarted, url, 'POST', { family: 'deepseek', tier: 'SR' })).statusCode, 200);
   const saved = JSON.parse(fs.readFileSync(path.join(process.env.USAGE_STATS_CACHE_DIR, 'usage-stats-cards.json')));
   assert.equal(saved.families.deepseek.history.length, 2);
-  assert.equal((await call(restarted, url, 'POST', { family: 'gpt', tier: 'UR' })).json.error, 'skip', 'ready GPT artwork cannot skip intermediate tiers');
-  for (const [index, tier] of ['R', 'SR', 'SSR', 'UR'].entries()) {
-    const upgraded = await call(restarted, url, 'POST', { family: 'gpt', tier });
-    assert.equal(upgraded.statusCode, 200, 'GPT manually upgrades to ' + tier);
-    const upgradedGpt = upgraded.json.cards.cards.find((card) => card.key === 'gpt');
-    assert.equal(upgradedGpt.tier, tier);
-    assert.equal(upgradedGpt.artwork, true);
-    assert.equal(upgradedGpt.total, 14700, 'upgrading GPT does not alter accumulated usage');
-    assert.equal(upgradedGpt.next?.ready ?? null, index < 3 ? true : null);
+  const earned = ['R', 'SR', 'SSR', 'UR'];
+  for (const original of [gpt, kimi]) {
+    const family = original.key;
+    const skipped = await call(restarted, url, 'POST', { family, tier: 'UR' });
+    assert.equal(skipped.statusCode, 409);
+    assert.equal(skipped.json.error, 'skip', family + ' cannot skip intermediate tiers');
+    for (const [index, tier] of earned.entries()) {
+      const upgraded = await call(restarted, url, 'POST', { family, tier });
+      assert.equal(upgraded.statusCode, 200, family + ' manually upgrades to ' + tier);
+      const current = upgraded.json.cards.cards.find((card) => card.key === family);
+      assert.equal(current.tier, tier);
+      assert.equal(current.artwork, true);
+      assert.equal(current.total, original.total, family + ' retains accumulated usage');
+      assert.equal(current.next?.ready ?? null, index < earned.length - 1 ? true : null);
+    }
   }
-  const gptSaved = JSON.parse(fs.readFileSync(path.join(process.env.USAGE_STATS_CACHE_DIR, 'usage-stats-cards.json')));
-  assert.deepEqual(gptSaved.families.gpt.history.map((entry) => entry.tier), ['R', 'SR', 'SSR', 'UR']);
-  const gptReloaded = (await call(await setup(), '/api/usage-stats')).json.cards.cards.find((card) => card.key === 'gpt');
-  assert.equal(gptReloaded.tier, 'UR', 'GPT earned tiers survive a fresh host registration');
-  assert.equal(gptReloaded.next, null);
+  const reloaded = (await call(await setup(), '/api/usage-stats')).json.cards.cards;
+  const restored = JSON.parse(fs.readFileSync(path.join(process.env.USAGE_STATS_CACHE_DIR, 'usage-stats-cards.json')));
+  for (const original of [gpt, kimi]) {
+    const family = original.key;
+    assert.deepEqual(restored.families[family].history.map((entry) => entry.tier), earned);
+    const current = reloaded.find((card) => card.key === family);
+    assert.equal(current.tier, 'UR', family + ' earned tiers survive a fresh host registration');
+    assert.equal(current.next, null);
+    assert.deepEqual(current.models, original.models);
+  }
+  assert.equal(reloaded.find((card) => card.key === muse.key).artwork, false);
+  assert.equal(restored.families[muse.key], undefined, 'other families without artwork have no earned tiers');
   const asset = '/api/usage-stats/card-assets/deepseek-classic-cutout.png';
   const image = await call(routes, asset);
   assert.equal(image.statusCode, 200); assert.equal(image.headers['Content-Type'], 'image/png');
@@ -134,6 +163,13 @@ async function call(routes, url, method = 'GET', input, contentType = 'applicati
     ['SOURCE.gpt.md', 'text/plain; charset=utf-8'],
     ['SOURCE.gpt-mark.md', 'text/plain; charset=utf-8'],
     ['LICENSE.NotoSerifSC-GPT.txt', 'text/plain; charset=utf-8'],
+    ['kimi-cutout.png', 'image/png'],
+    ['kimi-mark.svg', 'image/svg+xml'],
+    ['kimi-mark-pattern.svg', 'image/svg+xml'],
+    ['kimi-lunar-engraving.svg', 'image/svg+xml'],
+    ['kimi-ssr-lunar-scorefield.svg', 'image/svg+xml'],
+    ['noto-serif-sc-kiminiang-600.ttf', 'font/ttf'],
+    ['SOURCE.kimi.md', 'text/plain; charset=utf-8'],
   ];
   for (const [name, type] of cardAssets) {
     const assetUrl = '/api/usage-stats/card-assets/' + name;
@@ -165,7 +201,7 @@ async function call(routes, url, method = 'GET', input, contentType = 'applicati
   for (const [name] of cardAssets) {
     assert.equal((await call(disconnected, '/api/usage-stats/card-assets/' + name)).statusCode, 503, name + ' stays fenced without a host connection');
   }
-  console.log('cards-host: PASS (GPT family usage / sequential upgrades / concurrency / restart / assets / auth)');
+  console.log('cards-host: PASS (GPT + Kimi family usage / sequential upgrades / concurrency / restart / assets / auth)');
 })().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => {
   // 后台扫描可能仍在写快照；临时目录清理失败不影响结论。
   try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}

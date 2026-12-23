@@ -32,6 +32,10 @@
   --folio-specular: #fff2dbeb;
   --folio-specular-echo: #fff5e8b3;
 }
+.original-scale-study[data-model="claude"] .archive-brand {
+  flex-direction: row;
+  align-items: center;
+}
 .original-scale-study[data-model="claude"][data-display-tier="R"] {
   --folio-metal: #cfeaff;
   --folio-metal-accent: #8ab6ed;
@@ -86,4 +90,8 @@
   mix-blend-mode: screen;
   opacity: calc(.16 + var(--distance)*.26);
   filter: drop-shadow(-1px 1px 0 #10132399) drop-shadow(0 0 2px color-mix(in srgb, var(--folio-light) 18%, transparent));
+}
+.original-scale-study[data-model="claude"][data-display-tier="R"] .folio-room-press {
+  background: linear-gradient(113deg, transparent 15%, color-mix(in srgb, var(--folio-light) 14%, transparent) 28%, color-mix(in srgb, var(--folio-metal) 30%, transparent) 39%, color-mix(in srgb, var(--folio-metal) 58%, transparent) 46%, var(--folio-specular-echo) 50%, color-mix(in srgb, var(--folio-metal-accent) 62%, transparent) 55%, color-mix(in srgb, var(--folio-light) 24%, transparent) 62%, transparent 72%) calc(50% - var(--px)*105%) calc(50% - var(--py)*78%)/225% 225%;
+  opacity: calc(.17 + var(--distance)*.30);
 }

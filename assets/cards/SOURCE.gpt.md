@@ -26,6 +26,6 @@ OpenAI 名称和结绳标志属于其权利人；图标代码与商标使用边�
 
 ## 运行态隔离
 
-设计工作树保留 `gpt-card-comparison.js`、`gpt-card-raster.js`、`gpt-card-viewport.js` 与 `gpt-runtime.css` 独立审阅快照，复用项目 MIT 代码许可。本机插件没有整包覆盖共享运行态，而是在现役 `card-comparison.js` / `card-viewport.js` 中增量适配 GPT：静止与移动共用同一原尺寸 canvas 和连续 3D 投影；其他家族保留自己的静止投影及飞行副本规则。
+设计工作树保留 `gpt-card-comparison.js`、`gpt-card-raster.js`、`gpt-card-viewport.js` 与 `gpt-runtime.css` 独立审阅快照，复用项目 MIT 代码许可。本机插件没有整包覆盖共享运行态，而是在现役 `card-comparison.js` / `card-viewport.js` 中增量适配 GPT。生产 `card-raster.js` 保留原 PNG，并按显示尺寸与 DPR 从预滤波缩略链选择 canvas 栅格预算，不强制使用 3072 像素 backing；静止与移动保留连续 3D 投影，其他家族保留自己的静止投影及飞行副本规则。设计快照与生产渲染路径不同，不能用其中一个的锐度比替另一个作保真保证。
 
 GPT 的动态裁切在整批弹簧姿态写完后同帧批量读投影、再写人物叶节点裁切，并取消重复排队的裁切回调。立绘、材质与实际面板仍须分别验收，设计页报告不代替生产接入报告。

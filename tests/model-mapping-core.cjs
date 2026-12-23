@@ -9,6 +9,31 @@ const { pathToFileURL } = require('node:url');
   let checks = 0;
   const check = (name, fn) => { fn(); checks++; console.log('  ok  ' + name); };
 
+  check('公开品牌可选作匿名目标，自动型号不需保存，原人工选择和撤销仍按完整 ID 生效', () => {
+    const id = 'relay/Agnes-2.5-Flash:free';
+    const ids = [id, id.toLowerCase(), 'minimax-m3', 'ling-3.2-air', 'hungerg', 'HungerG', 'codely-basic'];
+    const days = [{ date: '2026-12-01', total: ids.length, byModel: ids.map(model => ({ model, total: 1 })) }];
+    const saved = normalizeCardState({ modelFamilies: { [id]: 'step', 'codely-basic': 'deepseek' } });
+    const view = buildCards(days, saved);
+    const rows = new Map(view.mapping.models.map(row => [row.model, row]));
+    assert.deepEqual(rows.get(id).automatic, { key: 'agnes', label: 'Agnes', known: true });
+    assert.equal(rows.get(id).family.key, 'step');
+    assert.equal(rows.get(id.toLowerCase()).family.key, 'agnes');
+    assert.equal(rows.get('codely-basic').family.key, 'deepseek');
+    assert.deepEqual(view.mapping.models.filter(row => !row.automatic.known && !row.manual).map(row => row.model).sort(), ['HungerG', 'hungerg']);
+    for (const key of ['minimax', 'agnes', 'ling', 'mimo', 'grok', 'mistral', 'glm']) {
+      assert.ok(FAMILY_OPTIONS.some(f => f.key === key), key);
+      const result = setModelFamily(days, saved, 'hungerg', key);
+      assert.equal(result.ok, true);
+      assert.equal(familyOf('hungerg', result.state.modelFamilies).key, key);
+      assert.notEqual(familyOf('HungerG', result.state.modelFamilies).key, key);
+    }
+    const undone = setModelFamily(days, saved, id, null);
+    assert.equal(undone.ok, true);
+    assert.equal(familyOf(id, undone.state.modelFamilies).key, 'agnes');
+    assert.equal(saved.modelFamilies[id], 'step');
+  });
+
   check('人工映射优先且只命中大小写敏感的完整模型 ID', () => {
     const maps = { hungerg: 'step' };
     assert.equal(familyOf('hungerg', maps).key, 'step');
@@ -151,6 +176,29 @@ const { pathToFileURL } = require('node:url');
     assert.equal(saved.state.modelFamilies.constructor, 'step');
     assert.equal(JSON.parse(JSON.stringify(saved.state)).modelFamilies.constructor, 'step');
     assert.equal(buildCards(days, saved.state).cards.find((card) => card.key === 'step').total, 1);
+  });
+
+  check('Codely 自动并入 GLM，旧手动归属与卡级历史安全迁移', () => {
+    const ids = ['codely-core', 'codely-basic', 'codely-flash-v2', 'codely-vl'];
+    const days = [{ date: '2026-12-01', total: 40, byModel: ids.map((model) => ({ model, total: 10 })) }];
+    const state = normalizeCardState({ revision: 7, families: {
+      glm: { tier: 'R', history: [{ tier: 'R', at: 1 }] },
+      codely: { tier: 'SR', history: [{ tier: 'SR', at: 2 }] },
+    }, modelFamilies: { 'codely-basic': 'codely', 'codely-vl': 'step' }, mappedModels: ['codely-basic', 'codely-vl'] });
+    const view = buildCards(days, state);
+    const rows = new Map(view.mapping.models.map((row) => [row.model, row]));
+    assert.deepEqual(rows.get('codely-core').automatic, { key: 'glm', label: 'GLM', known: true });
+    assert.deepEqual(rows.get('codely-basic').family, { key: 'glm', label: 'GLM' });
+    assert.equal(rows.get('codely-basic').manual, true);
+    assert.deepEqual(rows.get('codely-vl').automatic, { key: 'glm', label: 'GLM', known: true });
+    assert.deepEqual(rows.get('codely-vl').family, { key: 'step', label: 'Step' });
+    assert.equal(rows.get('codely-vl').manual, true);
+    assert.deepEqual(familyOf('hungerg', { hungerg: 'codely' }), { key: 'glm', label: 'GLM' });
+    assert.equal(state.families.codely, undefined);
+    assert.deepEqual(state.families.glm, { tier: 'SR', history: [{ tier: 'R', at: 1 }, { tier: 'SR', at: 2 }] });
+    assert.equal(view.cards.find((card) => card.key === 'glm').tier, 'SR');
+    assert.ok(FAMILY_OPTIONS.some(({ key, label }) => key === 'glm' && label === 'GLM'));
+    assert.equal(FAMILY_OPTIONS.some(({ key }) => key === 'codely'), false);
   });
 
   console.log(`model-mapping-core: ${checks} checks passed`);

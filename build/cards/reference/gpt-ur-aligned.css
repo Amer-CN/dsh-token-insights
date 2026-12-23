@@ -82,7 +82,7 @@
 }
 [data-model="gpt"][data-gpt-finish="aligned"][data-display-tier="UR"][data-gpt-hierarchy="quiet"] .background-finish .directional-sheen {
   background-image: linear-gradient(116deg, transparent 42%, #a4c5e61a 47%, #edf6ff70 49.3%, #d4b9e859 50.2%, #a3d8e424 53%, transparent 58%);
-  opacity: calc(.18 + var(--distance)*.24);
+  opacity: calc(.24 + var(--distance)*.36);
 }
 [data-model="gpt"][data-gpt-finish="aligned"][data-display-tier="UR"][data-gpt-hierarchy="quiet"] .dragon-crest {
   background-image: linear-gradient(132deg, #20273e 0% 24%, #4c5a72 33%, #90a2b8 35.5%, #dbe7f5 37.5%, #fafcff 38.3%, #96a6bc 39.8%, #232d47 43%, #60718a 57%, #b5a6c9 63%, #3c3854 68%, #1e263d 77%, #6d7993 100%);
@@ -106,9 +106,15 @@
   content: none;
 }
 [data-model="gpt"][data-gpt-finish="aligned"][data-display-tier="UR"][data-gpt-hierarchy="quiet"] .archive-reading > strong {
-  color: #fff3c7;
+  color: #211b2d;
+  -webkit-text-stroke: 0.45px #fff3c7;
+  text-shadow: 0 1px 1px #fff3c780;
 }
 [data-model="gpt"][data-gpt-finish="aligned"][data-display-tier="UR"][data-gpt-hierarchy="quiet"] :is(.archive-reading-label, .archive-unit, .archive-foot, .archive-foot > span) {
   color: #211b2d;
+  -webkit-text-stroke: 0;
   text-shadow: none;
+}
+[data-model="gpt"][data-gpt-finish="aligned"][data-display-tier="UR"][data-gpt-hierarchy="quiet"] .archive-foot > span:first-child {
+  color: #000000;
 }

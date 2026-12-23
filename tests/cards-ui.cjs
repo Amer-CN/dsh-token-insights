@@ -21,6 +21,7 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   assert.equal(h.nodesOfClass('ust-card-back').length, 2);
   assert.equal(h.findByText('Claude 素材与许可')?.props.href, '/api/usage-stats/card-assets/SOURCE.claude.md');
   assert.equal(h.findByText('GPT 素材与许可')?.props.href, '/api/usage-stats/card-assets/SOURCE.gpt.md');
+  assert.equal(h.findByText('Kimi 素材与许可')?.props.href, '/api/usage-stats/card-assets/SOURCE.kimi.md');
   const rules = h.textOf(h.findByClass('ust-album-rules'));
   assert.match(rules, /ZipZipPipe/, 'the card discloses the creator attribution');
   assert.match(rules, /GPT 素材与许可/, 'the card directs users to its source record');
@@ -72,6 +73,37 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   assert.ok(ready.text().includes('GPT 已升级至 R'));
   assert.ok(ready.findByAria('查看 GPT 历史卡面，当前 R'), 'the saved GPT tier is visible in the album');
   ready.unmount();
+  const readyKimi = createHarness();
+  const renderKimiNode = readyKimi.renderer.renderNode;
+  readyKimi.renderer.renderNode = function(node, location) {
+    if (node?.props?.className === 'ust-card-face') node = { ...node, props: { ...node.props, ref: null } };
+    return renderKimiNode.call(this, node, location);
+  };
+  const kimiCards = { ...view(), cards: [...view().cards,
+    { key: 'kimi', label: 'Kimi', tier: 'N', artwork: true, total: 10500, activeDays: 150, equivDays: 150,
+      next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+  ] };
+  readyKimi.setResponder((req) => {
+    if (req.path === '/api/usage-stats') return { status: 200, body: { ...readyKimi.summaryBody(), cards: kimiCards } };
+    if (req.path === '/api/usage-stats/cards/upgrade') {
+      kimiCards.cards = kimiCards.cards.map((card) => card.key === 'kimi'
+        ? { ...card, tier: 'R', next: { tier: 'SR', days: 15, equiv: 15, ready: true } } : card);
+      return { status: 200, body: { ok: true, cards: kimiCards } };
+    }
+    return undefined;
+  });
+  await readyKimi.mount(); await readyKimi.click('卡册');
+  const kimi = readyKimi.findByAria('Kimi 收藏卡');
+  assert.ok(kimi, 'Kimi appears as its own family in the album');
+  assert.ok(readyKimi.findIn(kimi, (node) => readyKimi.hasClass(node, 'ust-card-face')), 'ready Kimi artwork selects the finished-card host');
+  assert.equal(readyKimi.findIn(kimi, (node) => readyKimi.hasClass(node, 'ust-card-back')), null, 'ready Kimi artwork no longer uses a waiting card back');
+  await readyKimi.click('升级至 R');
+  const kimiUpgrades = readyKimi.requests('/api/usage-stats/cards/upgrade');
+  assert.equal(kimiUpgrades.length, 1);
+  assert.deepEqual(JSON.parse(kimiUpgrades[0].options.body), { family: 'kimi', tier: 'R' });
+  assert.ok(readyKimi.text().includes('Kimi 已升级至 R'));
+  assert.ok(readyKimi.findByAria('查看 Kimi 历史卡面，当前 R'), 'the saved Kimi tier is visible in the album');
+  readyKimi.unmount();
   const empty = createHarness();
   empty.setResponder((req) => req.path === '/api/usage-stats' ? { status: 200, body: { ...empty.summaryBody(), cards: { ...view(), cards: [] } } } : undefined);
   await empty.mount(); await empty.click('卡册');
@@ -80,5 +112,5 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   const legacy = createHarness(); await legacy.mount(); await legacy.click('卡册');
   assert.ok(legacy.text().includes('请重启 DSH 宿主'));
   legacy.unmount();
-  console.log('cards-ui: PASS (tabs / GPT ready artwork and manual upgrade / source links / artwork upgrade gate / empty / old host)');
+  console.log('cards-ui: PASS (tabs / GPT and Kimi artwork and manual upgrade / source links / artwork upgrade gate / empty / old host)');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="476" viewBox="0 0 340 476">
+  <defs>
+    <linearGradient id="foil" x1="0" y1="98" x2="309" y2="269" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".10"/>
+      <stop offset=".22" stop-color="#fff" stop-opacity=".8"/>
+      <stop offset=".54" stop-color="#fff" stop-opacity=".32"/>
+      <stop offset=".83" stop-color="#fff" stop-opacity=".94"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="grooves" x1="14" y1="227" x2="315" y2="299" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".72"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".85"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#foil)" d="M-33 237C-6 139 93 82 203 87c81 4 141 48 148 105 5 43-25 86-79 113 42-32 70-73 60-114-10-47-63-81-131-83C100 104 13 156-33 237Z"/>
+  <g fill="none" stroke="url(#grooves)" stroke-linecap="round">
+    <path stroke-width="1.35" d="M-17 246C18 162 104 112 200 115c65 2 115 34 124 77 9 39-16 77-57 107"/>
+    <path stroke-width=".9" d="M-10 254C24 173 108 124 201 126c61 1 107 31 116 70 8 35-17 74-55 101M-4 261c34-77 114-124 206-124 57 1 100 29 108 62 8 31-16 67-50 94"/>
+    <path stroke-width=".65" d="M12 269c34-69 103-113 187-118 45-3 85 15 96 43" opacity=".58"/>
+    <path d="M29 202v-19l8-4v19m22-36v-17l9-3v15m224-1v-18l8 4v18m21 57v-18l8-1v17"/>
+  </g>
+  <g fill="url(#grooves)">
+    <ellipse cx="26" cy="203" rx="3.6" ry="2.1" transform="rotate(-33 26 203)"/>
+    <ellipse cx="34" cy="199" rx="3.6" ry="2.1" transform="rotate(-33 34 199)"/>
+    <ellipse cx="56" cy="163" rx="3.5" ry="2" transform="rotate(-30 56 163)"/>
+    <ellipse cx="65" cy="158" rx="3.5" ry="2" transform="rotate(-30 65 158)"/>
+    <ellipse cx="289" cy="156" rx="3.3" ry="2.1" transform="rotate(-24 289 156)"/>
+    <ellipse cx="297" cy="160" rx="3.3" ry="2.1" transform="rotate(-24 297 160)"/>
+    <ellipse cx="318" cy="217" rx="3.4" ry="2.1" transform="rotate(-25 318 217)"/>
+    <ellipse cx="326" cy="215" rx="3.4" ry="2.1" transform="rotate(-25 326 215)"/>
+  </g>
+</svg>

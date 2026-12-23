@@ -16,19 +16,30 @@ const hash = (name) => crypto.createHash('sha256').update(canonicalBytes(name, p
 
 (async () => {
   const { ARTWORK_FAMILIES, familyOf, buildCards } = await import(pathToFileURL(path.join(root, 'lib/tier-core.mjs')).href);
-  assert.deepEqual([...ARTWORK_FAMILIES], ['deepseek', 'claude', 'gpt']);
-  const days = [{ date: '2026-12-08', total: 300, byModel: [
+  assert.deepEqual([...ARTWORK_FAMILIES].sort(), ['claude', 'deepseek', 'gpt', 'kimi']);
+  const days = [{ date: '2026-12-08', total: 400, byModel: [
     { model: 'openai/gpt-5.2', total: 100 }, { model: 'relay/chatgpt-4o', total: 100 }, { model: 'claude-opus-4-6', total: 100 },
+    { model: 'relay/kimi-k2', total: 60 }, { model: 'moonshot-v1-8k', total: 40 },
   ] }];
   assert.equal(familyOf('openai/gpt-5.2').key, 'gpt');
+  assert.equal(familyOf('relay/kimi-k2').key, 'kimi');
+  assert.equal(familyOf('moonshot-v1-8k').key, 'kimi');
   const cards = buildCards(days, null).cards;
   assert.equal(cards.filter((card) => card.key === 'gpt').length, 1);
   assert.equal(cards.find((card) => card.key === 'gpt').artwork, true);
   assert.equal(cards.find((card) => card.key === 'claude').artwork, true);
+  assert.equal(cards.filter((card) => card.key === 'kimi').length, 1);
+  assert.equal(cards.find((card) => card.key === 'kimi').artwork, true);
+  assert.equal(cards.find((card) => card.key === 'kimi').total, 100);
+  assert.equal(cards.find((card) => card.key === 'kimi').activeDays, 1);
+  assert.deepEqual(buildCards([], null).cards, [], 'available artwork does not create a card without usage');
   assert.equal(hash('claude-apprentice-cutout.png'), '7b75520c07d14e575358a6d7cf4054a08110813fcdbc60bcddca629f0642bd30');
   assert.equal(hash('gpt-dragon-cutout.png'), 'bcbf1ede56df90f77f25e6abfc1c9530ca06a0e38acaeff887c4223533516327');
-  assert.equal(hash('claude-tier-parity.css'), '0186e259bbc3b2cfc46ee48dc25bd0e0d0558f1ddeed332e4bf40e756cab04ee');
-  assert.equal(hash('gpt-tiers.css'), 'd62cd4cb259b2345a0fe1459884ebbf451201d2bc30176eb483d1f3e74f3c57a');
+  assert.equal(hash('kimi-cutout.png'), '0466074e9b6e0326307f4b1bba8ef1d952efc4b51e2269456c89b3d76495ac3a');
+  assert.equal(hash('noto-serif-sc-kiminiang-600.ttf'), 'b335db05ca8d057a303ffde190fd0fd7055b6623012c58f95cd694fd66f4cf5b');
+  assert.equal(hash('claude-tier-parity.css'), 'f4506fbc6c2782b3eec092e7b490b0d2c9d636a0b9de242d3ad8c112975becfc');
+  assert.equal(hash('gpt-tiers.css'), 'cd7e051033408743f5445a19e355ed1fd891d0e99f4f19315f5a05950381bda7');
+  assert.equal(hash('gpt-ur-aligned.css'), 'e56beebd0491f2374a59c6328c08d3907a4a3d710ab68c8ff39a40f341edf061');
   const manifest = JSON.parse(read('manifest.json'));
   assert.deepEqual(Object.keys(manifest.files).sort(), fs.readdirSync(reference).filter((name) => name !== 'manifest.json').sort());
   for (const [name, expected] of Object.entries(manifest.files)) {
@@ -44,19 +55,35 @@ const hash = (name) => crypto.createHash('sha256').update(canonicalBytes(name, p
   assert.equal(gpt.height, 5504);
   assert.equal(gpt.nickname, '龙娘');
   assert.equal(context.window.ModelCard.materialOf('claude').nickname, '大小姐');
+  const kimi = context.window.ModelCard.materialOf('kimi');
+  assert.equal(kimi.art, 'kimi-cutout.png');
+  assert.equal(kimi.width, 1152);
+  assert.equal(kimi.height, 2048);
+  assert.equal(kimi.nickname, 'Kimi娘');
+  assert.equal(kimi.serial, 'KM · 004');
+  assert.equal(kimi.mark, 'kimi-mark-pattern.svg');
+  assert.equal(kimi.relief, 'kimi-mark.svg');
+  assert.equal(kimi.face, '0.48177083 0.14208984 0.07291667 0.03759766');
+  assert.match(kimi.alt, /Kimi娘/);
   const { css, runtime } = require('../build/cards/build.cjs').buildCards({ write: false });
   const { CARD_ASSETS } = await import(pathToFileURL(path.join(root, 'lib/card-assets.mjs')).href + '?model-sync');
   for (const name of ['claude-reading-room-mask.svg', 'gpt-dragon-cutout.png', 'gpt-openai-mark.svg',
     'gpt-openai-mark-pattern.svg', 'gpt-openai-mark-foil.svg', 'gpt-scale-engraving.svg',
-    'noto-serif-sc-longniang-600.ttf', 'SOURCE.gpt.md', 'SOURCE.gpt-mark.md', 'LICENSE.NotoSerifSC-GPT.txt']) {
+    'noto-serif-sc-longniang-600.ttf', 'SOURCE.gpt.md', 'SOURCE.gpt-mark.md', 'LICENSE.NotoSerifSC-GPT.txt',
+    'kimi-cutout.png', 'kimi-mark.svg', 'kimi-mark-pattern.svg', 'kimi-lunar-engraving.svg',
+    'kimi-ssr-lunar-scorefield.svg', 'noto-serif-sc-kiminiang-600.ttf', 'SOURCE.kimi.md']) {
     assert.ok(CARD_ASSETS[name], 'asset is served: ' + name);
     assert.deepEqual(canonicalBytes(name, path.join(root, 'assets/cards', name)), canonicalBytes(name, path.join(reference, name)), 'published asset matches the reference: ' + name);
   }
-  for (const name of ['claude-reading-room-mask.svg', 'gpt-openai-mark-foil.svg', 'gpt-scale-engraving.svg', 'noto-serif-sc-longniang-600.ttf']) {
+  for (const name of ['claude-reading-room-mask.svg', 'gpt-openai-mark-foil.svg', 'gpt-scale-engraving.svg', 'noto-serif-sc-longniang-600.ttf',
+    'kimi-lunar-engraving.svg', 'kimi-ssr-lunar-scorefield.svg', 'noto-serif-sc-kiminiang-600.ttf']) {
     assert.ok(css.includes('/api/usage-stats/card-assets/' + name), 'CSS uses the host route: ' + name);
     assert.ok(!css.includes('url("' + name + '")'), 'no relative asset URL: ' + name);
   }
   assert.ok(runtime.includes('/api/usage-stats/card-assets/gpt-dragon-cutout.png'));
+  for (const name of ['kimi-cutout.png', 'kimi-mark.svg', 'kimi-mark-pattern.svg']) {
+    assert.ok(runtime.includes('/api/usage-stats/card-assets/' + name), 'Kimi runtime uses the host route: ' + name);
+  }
   assert.ok(runtime.indexOf('window.FullArtStudy=') < runtime.indexOf('delete root.dataset.claudeParityReady'));
   assert.ok(runtime.indexOf('delete root.dataset.claudeParityReady') < runtime.indexOf('const units='));
   assert.ok(runtime.includes('root.dataset.gptFinish = "aligned"'));
@@ -64,5 +91,5 @@ const hash = (name) => crypto.createHash('sha256').update(canonicalBytes(name, p
   assert.ok(css.includes('folio-room-press'));
   assert.ok(css.includes('data-gpt-hierarchy="quiet"'));
   assert.ok(!runtime.includes('gpt-obsidian-hall.svg'));
-  console.log('cards-model-sync: PASS (GPT family / approved PNGs / Claude parity / bundled materials and host assets)');
+  console.log('cards-model-sync: PASS (GPT + Kimi families / approved PNGs and CSS / Claude parity / bundled materials and host assets)');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,5 +1,7 @@
 # Usage Stats UX Follow-up Implementation Plan
 
+> **历史计划（2026-11-29）**：功能已进入当前代码；本文件原始复现步骤和 checklist 不是开放 TODO。刷新契约请读 [README](../../../README.md#-使用)。下方 `load(false)` RED 预期属于当时改版前的实验步骤；当前 mount 是 `load(true)`。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add readable session titles with ID copy, remembered date ranges, non-blocking automatic refresh feedback, and a lighter back control.
@@ -238,7 +240,7 @@ Assert:
 - [ ] **Step 3: Run tests and verify they fail**
 
 Run: `node tests/drilldown-ui.cjs`
-Expected: FAIL because mount uses `load(false)` and no bubble exists.
+Historical expected result from the original 2026-11-29 baseline: FAIL because mount used `load(false)` and no bubble existed. This no longer reproduces on current code; rerunning the corrected regression passes with mount `load(true)`.
 
 - [ ] **Step 4: Refactor `load` in `build/body.js`**
 

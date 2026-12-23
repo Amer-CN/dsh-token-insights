@@ -202,10 +202,17 @@ test("testUsageForWindowUsesExactModelAndInclusiveDates：精确模型 + 闭区�
   }
   assert.deepEqual(core.usageForWindow(session, undefined, FROM, TO), ZERO);
 
-  const weird = { u: { "2026-11-01": { [MODEL]: [1, "2", null, undefined, 999] } } };
+  const weird = { u: { "2026-11-01": { [MODEL]: [1, "2", null, undefined, 0, 0, 0, 999] } } };
   const result = core.usageForWindow(weird, MODEL, FROM, TO);
   assert.deepEqual(result, { input: 1, output: 2, cacheRead: 0, cacheWrite: 0, total: 3 });
   assert.equal(result.input + result.output + result.cacheRead + result.cacheWrite, result.total);
+
+  const exact = core.usageForWindow({ u: { [FROM]: { [MODEL]: [10, 5, 0, 0, 85, 1, 0] } } }, MODEL, FROM, FROM);
+  assert.deepEqual(exact, { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, adjustment: 85, cacheUnknown: 1, total: 100 },
+    "exact provider totals remain separate from unknown cache buckets");
+  const conflict = core.usageForWindow({ u: { [FROM]: { [MODEL]: [10, 1, 0, 0, 0, 1, 1] } } }, MODEL, FROM, FROM);
+  assert.deepEqual(conflict, { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, cacheUnknown: 1, totalConflict: 1, total: 11 },
+    "a contradictory lower provider total cannot reduce known usage");
 
   assert.equal(core.usageForWindow({ u: { "2026-11-01": { [MODEL]: [5] } } }, MODEL, FROM, TO).total, 5, "短数组按缺省 0 处理");
 });

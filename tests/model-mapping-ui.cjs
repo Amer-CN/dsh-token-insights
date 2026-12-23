@@ -7,8 +7,9 @@ const endpoint = '/api/usage-stats/cards/model-family';
 const plain = (value) => JSON.parse(JSON.stringify(value));
 (async () => {
   const core = await import(pathToFileURL(path.join(__dirname, '../lib/tier-core.mjs')).href);
-  const days = [{ date: '2026-12-01', total: 160, byModel: [
+  const days = [{ date: '2026-12-01', total: 250, byModel: [
     { model: 'hungerg', total: 100 }, { model: 'HungerG', total: 20 }, { model: 'qwen-preview', total: 40 }, { model: 'step-model', total: 60 },
+    { model: '代理-MiniMaxM3', total: 10 }, { model: 'Agnes-2.5-Flash:free', total: 10 }, { model: 'inclusionai/Ling-1T', total: 10 },
   ] }];
   const h = createHarness();
   let state = core.emptyCardState(), fail = false, stale = false;
@@ -39,6 +40,10 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
   assert.equal(h.findByAria('为 hungerg 选择厂商').props.value, '', 'nothing is preselected or inferred');
   assert.equal(h.findByAria('保存 hungerg 的归属').props.disabled, true);
   assert.equal(h.findByAria('为 qwen-preview 选择厂商'), null, 'automatically known models are hidden by default');
+  for (const model of ['代理-MiniMaxM3', 'Agnes-2.5-Flash:free', 'inclusionai/Ling-1T']) {
+    assert.equal(h.findByAria('为 ' + model + ' 选择厂商'), null, model + ' should not require a manual choice');
+  }
+  assert.ok(h.text().includes('2 个待归属'));
   assert.equal(h.requests(endpoint).length, 0, 'opening the panel never saves any mapping');
   await choose('为 hungerg 选择厂商', 'step');
   await h.type('搜索模型名称', 'nomatch');
@@ -71,6 +76,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
   await h.click('保存 hungerg 的归属');
   assert.ok(h.findByAria('Step 收藏卡'));
   await h.click('全部模型');
+  for (const family of ['MiniMax', 'Agnes', 'Ling']) assert.ok(h.text().includes('自动识别 · ' + family), family);
   assert.ok(h.findByAria('为 qwen-preview 选择厂商'), 'a known model can be corrected explicitly');
   await choose('为 qwen-preview 选择厂商', 'glm');
   await h.click('保存 qwen-preview 的归属');

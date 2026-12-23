@@ -19,6 +19,10 @@ const models = [
   ['hungerg', 10],
   ['HungerG', 5],
   ['Step-3-preview', 20],
+  ['高速/MiniMax-M3.1-Flash:free', 3],
+  ['[官转]MiniMax-M4', 4],
+  ['relay:agnes-2.5-flash', 2],
+  ['gemini/inclusionAI/Ling-3.2-air', 1],
 ];
 const events = [{ type: 'session', version: 4, id: 'mapping-session', createdAt: start, cwd: '/mapping' },
   ...models.map(([model, inputTokens], seq) => ({
@@ -71,6 +75,16 @@ async function summary(routes) {
   assert.equal(routes.has('/api/usage-stats/cards/model-family'), true, 'register exact user mapping route');
   assert.equal(before.cards.cards.find((card) => card.models.length === 1 && card.models[0] === 'hungerg').total, 10, 'anonymous model remains separate before user choice');
   assert.equal(before.cards.cards.find((card) => card.key === 'step').total, 20, 'automatic Step usage remains in Step');
+  assert.equal(before.cards.cards.find(c => c.key === 'minimax')?.total, 7, 'two MiniMax aliases roll up in the host response');
+  for (const [model, total] of models.slice(3)) {
+    const row = before.cards.mapping.models.find(item => item.model === model);
+    assert.equal(row.automatic.known, true, model);
+    assert.equal(row.manual, false);
+    assert.equal(before.totals.find(item => item.model === model).total, total);
+  }
+  assert.equal(before.cards.mapping.models.find(x => x.model.includes('Ling-')).automatic.key, 'ling');
+  assert.equal(before.cards.mapping.models.find(x => x.model.includes('agnes-')).automatic.key, 'agnes');
+  assert.equal(before.cards.revision, 0, 'implicit classification is read-only');
   assert.equal(before.totals.find((item) => item.model === 'hungerg').total, 10, 'exact original model total exists');
   assert.equal((await call(routes, '/api/usage-stats/cards/model-family')).statusCode, 405);
   assert.equal((await call(routes, '/api/usage-stats/cards/model-family', 'POST', {}, 'text/plain')).statusCode, 415);

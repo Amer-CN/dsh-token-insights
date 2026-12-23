@@ -51,6 +51,8 @@ if grep -q 'class="ust-update"' tests/preview-dark-410.html; then chk 1 "已是�
 
 echo "=== 8. 纯函数口径与下钻交互 ==="
 node tests/usage-core.cjs >/dev/null 2>&1; chk $? "纯函数 usage-core（解析 / 账本 / 迁移 / 分页）"
+node tests/scan-core.cjs; chk $? "fork 继承前缀不重复计数"
+node tests/ledger-revision.cjs; chk $? "解析口径升级重读旧账本"
 node --test tests/legacy-identity.cjs; chk $? "无ID历史独立保留 / 同路径身份升级 / 重复历史告警"
 node tests/drilldown-ui.cjs >/dev/null 2>&1; chk $? "模型下钻 / 四桶 / 分页 / 快照与逐级返回"
 node tests/session-title-core.cjs >/dev/null 2>&1; chk $? "宿主会话标题提取 / 回退 / 安全路径 / 去重 / 容错"
@@ -71,6 +73,7 @@ node tests/claude-five-tier.cjs >/dev/null 2>&1; chk $? "Claude 五级定稿 / B
 node tests/card-viewport-core.cjs >/dev/null 2>&1; chk $? "卡面投影拒绝无效齐次坐标并保留有效裁切"
 node --test tests/card-runtime-lifecycle.cjs tests/card-material-lifecycle.cjs tests/card-touch-lifecycle.cjs; chk $? "卡面材质销毁 / 迟到结果 / 触摸兼容点击 / 动画生命周期"
 node tests/tier-core.cjs >/dev/null 2>&1; chk $? "等级门槛 adaptive-v1（归并 / B·d·e / 逐级手动 / 只升不降）"
+node tests/model-family-catalog.cjs; chk $? "模型厂商目录 / 渠道包装 / 同名冲突 / 匿名隔离"
 node tests/cards-host.cjs >/dev/null 2>&1; chk $? "宿主升级接口 / 并发 / 重启持久化 / 素材白名单 / 信任栅栏"
 node tests/cards-ui.cjs >/dev/null 2>&1; chk $? "卡册页签 / 待制作卡面禁止升级 / 空态 / 旧宿主"
 node tests/model-mapping-core.cjs >/dev/null 2>&1; chk $? "匿名模型按精确 ID 独立 / 手动归属 / 卡级迁移"

@@ -58,4 +58,4 @@ Impeccable mechanical detector：`[]`。`git diff --check`：PASS。`build/clien
 - `.impeccable/surfaces/build-body-js.md`：统计/卡册共用的页面方向。
 - `docs/frontend-refresh-design.md`：本轮设计与实现范围。
 
-前端已合成至部署目录，刷新 DSH 页面即可加载本轮界面；真实宿主上的最终视觉与交互仍需在用户窗口确认。
+2026-12-03 的合成客户端已同步到当时的部署目录。此历史结论不证明 2026-12-20 后修改的工作树已部署或加载；本地改动当前未发布，实际运行页需要分别核对。

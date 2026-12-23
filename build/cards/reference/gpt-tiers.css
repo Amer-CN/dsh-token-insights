@@ -71,6 +71,9 @@
   opacity: calc(.07 + var(--distance)*.12);
   pointer-events: none;
 }
+.original-scale-study[data-model="gpt"]:is([data-display-tier="R"], [data-display-tier="SR"]) .dragon-world::after {
+  opacity: calc(.12 + var(--distance)*.18);
+}
 .original-scale-study[data-model="gpt"]:is([data-display-tier="N"], [data-display-tier="R"], [data-display-tier="SR"], [data-display-tier="SSR"]) .dragon-crest {
   background: linear-gradient(132deg, var(--dragon-deep) 0 24%, var(--dragon-mid) 33%, var(--dragon-light) 38%, var(--dragon-deep) 44%, var(--dragon-mid) 63%, var(--dragon-light) 68%, var(--dragon-deep) 77%)
     calc(50% - var(--px)*105%) calc(50% - var(--py)*78%) / 165% 165%;
@@ -138,7 +141,7 @@
   inset: -45%;
   background: repeating-conic-gradient(from calc(var(--edge)*.35) at 52% 44%, #ffe7b014 0 4deg, #0000 4deg 14deg);
   mix-blend-mode: screen;
-  opacity: calc(.2 + var(--distance)*.45);
+  opacity: calc(.5 + var(--distance)*.45);
 }
 .original-scale-study[data-model="gpt"]:is([data-display-tier="N"], [data-display-tier="R"], [data-display-tier="SR"], [data-display-tier="SSR"]) .archive-grade::before {
   background: linear-gradient(155deg, var(--dragon-deep), var(--dragon-badge) 56%, var(--dragon-deep));
@@ -162,11 +165,13 @@
   content: none;
 }
 .original-scale-study[data-model="gpt"]:is([data-display-tier="N"], [data-display-tier="R"], [data-display-tier="SR"], [data-display-tier="SSR"]) .archive-reading > strong {
-  color: var(--dragon-readout);
-  text-shadow: none;
+  color: #211b2d;
+  -webkit-text-stroke: 0.45px #fff3c7;
+  text-shadow: 0 1px 1px #fff3c780;
 }
 .original-scale-study[data-model="gpt"]:is([data-display-tier="N"], [data-display-tier="R"], [data-display-tier="SR"], [data-display-tier="SSR"]) :is(.archive-reading-label, .archive-unit, .archive-foot, .archive-foot > span) {
   color: #211b2d;
+  -webkit-text-stroke: 0;
   text-shadow: none;
 }
 .original-scale-study[data-model="gpt"][data-display-tier="N"] :is(.dragon-glints, .character-reflect) {
