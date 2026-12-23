@@ -41,7 +41,7 @@ fsp.readFile = async (filename, ...args) => {
     diskReadStarted();
     await diskGate;
     diskReadConsumed();
-    return JSON.stringify({ checkedAt: 1, latest: '0.1.0', error: null, source: 'tags-atom' });
+    return JSON.stringify({ identity: 'zcode-usage-stats|Amer-CN/dsh-token-insights|v', checkedAt: 1, latest: '0.1.0', error: null, source: 'tags-atom' });
   }
   const result = await originalReadFile(filename, ...args);
   if (String(filename).endsWith('/package.json')) announceSelfVersion();

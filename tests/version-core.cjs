@@ -67,10 +67,10 @@ const { pathToFileURL } = require('node:url');
   });
 
   check('更新指令：一句话、带版本和仓库，可直接丢给 AI', () => {
-    const prompt = updatePrompt('v0.2.0', 'Amer-CN/zcode-usage-stats');
+    const prompt = updatePrompt('v0.2.0');
     assert.match(prompt, /zcode-usage-stats/);
     assert.match(prompt, /更新到 v0\.2\.0/);
-    assert.match(prompt, /https:\/\/github\.com\/Amer-CN\/zcode-usage-stats/);
+    assert.match(prompt, /https:\/\/github\.com\/Amer-CN\/dsh-token-insights/);
     assert.equal(updatePrompt('', 'x'), '');
   });
 

@@ -8,6 +8,19 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
     next: { tier: 'R', days: 7, equiv: 5, ready: false } },
 ] });
 (async () => {
+  const blockedStorage = createHarness({ storageGetterError: new Error('localStorage getter denied') });
+  const sortCards = { algorithm: 'adaptive-v1', base: 100, error: null, cards: [
+    { key: 'beta', label: 'Beta', tier: 'N', artwork: false, total: 900, activeDays: 1, equivDays: 1, next: null },
+    { key: 'alpha', label: 'Alpha', tier: 'N', artwork: false, total: 10, activeDays: 1, equivDays: .1, next: null },
+  ] };
+  blockedStorage.setResponder(req => req.path === '/api/usage-stats'
+    ? { status: 200, body: { ...blockedStorage.summaryBody(), cards: sortCards } } : undefined);
+  await blockedStorage.mount();
+  await blockedStorage.click('卡册');
+  await blockedStorage.click('名称');
+  assert.deepEqual(blockedStorage.nodesOfClass('ust-album-item').map(n => n.props['aria-label']), ['Alpha 收藏卡', 'Beta 收藏卡'], 'a throwing localStorage getter cannot block the bridge or sorting');
+  blockedStorage.unmount();
+
   const h = createHarness();
   const cards = view();
   h.setResponder((req) => req.path === '/api/usage-stats'

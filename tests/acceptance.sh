@@ -43,11 +43,15 @@ W=1280 node tests/harness.cjs >/dev/null 2>&1
 grep -q 'ust-donut-wrap is-wide' tests/preview-dark-1280.html; chk $? "宽屏：环图与模型清单并排"
 
 W=410 node tests/harness.cjs >/dev/null 2>&1
-grep -q 'class="ust-ver"' tests/preview-dark-410.html && grep -q 'class="ust-update"' tests/preview-dark-410.html
+grep -q 'class="ust-ver"' tests/preview-dark-410.html && grep -q 'class="ust-update' tests/preview-dark-410.html
 chk $? "页脚版本号 + 更新条"
 
 NO_UPDATE=1 W=410 node tests/harness.cjs >/dev/null 2>&1
-if grep -q 'class="ust-update"' tests/preview-dark-410.html; then chk 1 "已是最新时不显示更新条"; else chk 0 "已是最新时不显示更新条"; fi
+if grep -q 'const LEGACY_BRIDGE = true' build/body.js; then
+  if grep -q 'class="ust-update[^"]*ust-migration-banner' tests/preview-dark-410.html; then chk 0 "旧桥接包始终显示迁移提示"; else chk 1 "旧桥接包始终显示迁移提示"; fi
+else
+  if grep -q 'class="ust-update' tests/preview-dark-410.html; then chk 1 "已是最新时不显示更新条"; else chk 0 "已是最新时不显示更新条"; fi
+fi
 
 echo "=== 8. 纯函数口径与下钻交互 ==="
 node tests/usage-core.cjs >/dev/null 2>&1; chk $? "纯函数 usage-core（解析 / 账本 / 迁移 / 分页）"

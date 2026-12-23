@@ -431,7 +431,7 @@ function createHarness(options = {}) {
   let renderer = null;
   let respond = null;
   let View = null;
-  const storage = new MemoryStorage();
+  const storage = options.storage || new MemoryStorage();
   if (options.storageError) {
     const fail = () => {
       throw options.storageError instanceof Error ? options.storageError : new Error(String(options.storageError));
@@ -642,6 +642,10 @@ function createHarness(options = {}) {
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
+  if (options.storageGetterError) {
+    const message = options.storageGetterError instanceof Error ? options.storageGetterError.message : String(options.storageGetterError);
+    vm.runInContext(`Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error(${JSON.stringify(message)}); } })`, sandbox);
+  }
   vm.runInContext(src, sandbox);
 
   renderer = new Renderer({ panelWidth: self.panelWidth });

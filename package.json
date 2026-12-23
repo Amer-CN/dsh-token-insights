@@ -1,7 +1,7 @@
 {
   "name": "zcode-usage-stats",
-  "version": "0.4.0",
-  "description": "仿zcode的使用统计：在 DeepSeek Harness(DSH) 左侧栏渲染全量会话 Token 用量的整页面板——按天/按小时趋势图、模型用量仪表盘、活跃热力图，支持今天/昨天/最近7·30天/本月/上月/自定义区间；页脚显示版本号并自动检查更新。",
+  "version": "0.4.1",
+  "description": "旧包兼容桥接版本：保留 zcode-usage-stats 现有统计、账本与收藏数据，并提示迁移到 dsh-token-insights。",
   "type": "module",
   "main": "./lib/index.mjs",
   "exports": {
@@ -59,13 +59,14 @@
         "0.2.2-rc.1": "compatible",
         "0.2.2-rc.3": "compatible",
         "0.2.2-rc.4": "compatible",
-        "0.2.2-rc.5": "compatible"
+        "0.2.2-rc.5": "compatible",
+        "0.4.0-alpha.1": "compatible"
       }
     }
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Amer-CN/zcode-usage-stats.git"
+    "url": "https://github.com/Amer-CN/dsh-token-insights.git"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1-rc.1",

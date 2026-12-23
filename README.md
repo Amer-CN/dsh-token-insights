@@ -2,13 +2,13 @@
 
 <div align="center">
 
-#### DeepSeek Harness（DSH）插件：ZCode 风格的 Token 用量统计面板
+#### DeepSeek Harness（DSH）插件：旧包兼容桥接与迁移提示
 
 **覆盖：全历史会话扫描 × 用量趋势 × 模型仪表盘 × 活跃热力图 × 模型→项目→会话下钻 × 深浅双主题**
 
 [![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&size=19&pause=1200&color=1D5FD0&center=true&vCenter=true&width=620&lines=%E5%85%A8%E5%8E%86%E5%8F%B2%E4%BC%9A%E8%AF%9D%E6%9C%AC%E5%9C%B0%E6%89%AB%E6%8F%8F%EF%BC%8C%E4%B8%80%E7%9C%BC%E7%9C%8B%E6%87%82%20Token%20%E8%8A%B1%E5%9C%A8%E5%93%AA;%E7%94%A8%E9%87%8F%E8%B6%8B%E5%8A%BF%20%C3%97%20%E6%A8%A1%E5%9E%8B%E4%BB%AA%E8%A1%A8%E7%9B%98%20%C3%97%20%E6%B4%BB%E8%B7%83%E7%83%AD%E5%8A%9B%E5%9B%BE;%E7%BA%AF%E6%9C%AC%E5%9C%B0%E7%BB%9F%E8%AE%A1%20%C2%B7%20%E4%B8%8D%E4%B8%8A%E4%BC%A0%20%C2%B7%20%E9%9B%B6%E5%9B%BE%E8%A1%A8%E5%BA%93%E4%BE%9D%E8%B5%96)](https://git.io/typing-svg)
 
-[![Version](https://img.shields.io/badge/Version-v0.3.0-1D5FD0?style=for-the-badge)](#-版本历史)
+[![Version](https://img.shields.io/badge/Version-v0.4.1-1D5FD0?style=for-the-badge)](#-版本历史)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0E7C86?style=for-the-badge)](#-安装)
 [![图表](https://img.shields.io/badge/图表-手写SVG-F59E0B?style=for-the-badge)](#-设计与实现)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](#-许可与致谢)
@@ -19,7 +19,9 @@
 
 一个装进 DSH **左侧栏**的「Token 记账本」。扫描 `~/.dsh` 下的全历史会话，把每一枚 token 按天、按小时、按模型算清楚：今天写了多少、哪个模型最费、哪天是巅峰。**纯本地扫描、本地聚合、本地渲染**——数据不出本机（只有更新检查会向 GitHub 查一次版本号）。
 
-> ⚠️ 非官方社区插件，与 DeepSeek / ZCode 无关联。"zcode" 仅为致敬对象与包名沿用。
+> ⚠️ 这是保留旧包名 `zcode-usage-stats` 的兼容桥接版本，不再作为新安装入口；与 DeepSeek / ZCode 无关联。
+>
+> **兼容桥接版本 `0.4.1`**：保留旧版统计、`dsh-usage-stats` 内部 slot、账本/快照、卡册等级与本地数据，并显示迁移提示。新安装请使用 [dsh-token-insights](https://github.com/Amer-CN/dsh-token-insights) 或 `dsh-token-insights@0.4.0`。迁移前在插件管理器中移除旧包，再安装新包；**不要同时启用两个包**，它们共享同一个内部路由和 panel id。
 
 ## 📸 界面预览
 
@@ -47,14 +49,19 @@
 
 前置：已安装 DSH 插件命令（及其要求的 `pnpm`）。
 
+新安装请使用新品牌包：
+
 ```bash
-dsh plugin --profile web add github:Amer-CN/zcode-usage-stats
+dsh plugin --profile web add dsh-token-insights@0.4.0
 ```
 
-> 如明确要安装 npm registry 版本，命令为 `dsh plugin --profile web add zcode-usage-stats`，但截至 2026-12-20 它会解析到旧版 0.1.2。GitHub 源安装对应市场索引/仓库 commit。要求 DSH `>= 0.2.1-rc.1`；声明范围与实测范围不同，见[兼容性](#-兼容性)。
->
-> 截至 2026-12-20，npm 官方 registry 仅有 `0.1.0` / `0.1.2`，`latest = 0.1.2`；GitHub 市场索引中的 0.2.0 / 0.3.0 使用固定 Git commit，不是 npm 版本。要装当前源码请使用 GitHub 源。
-> 国内镜像可能晚于 npm 官方源同步；切换 registry 只会影响 npm 上已有的 0.1.0 / 0.1.2，不会得到 GitHub-only 的 0.3.0。
+也可以从新仓库安装：
+
+```bash
+dsh plugin --profile web add github:Amer-CN/dsh-token-insights
+```
+
+现有 `zcode-usage-stats` 用户可保留本桥接版本等待提示；要切换包时请先在插件管理器移除旧包。范围选择和卡册排序会在新旧 key 间双写；账本/卡级数据沿用原 profile，不需要复制文件。
 
 安装后重启 DSH 进程，**左侧栏 → 使用统计** 即可打开（设置页里不再有这个分区）。
 
@@ -67,12 +74,12 @@ DSH 0.2.1 的「发现」市场是实验性功能，默认不启用、索引源�
 3. 填入：
 
 ```text
-https://raw.githubusercontent.com/Amer-CN/zcode-usage-stats/main/plugin-market.json
+https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/plugin-market.json
 ```
 
-4. 搜索 `zcode-usage-stats` 并安装
+4. 搜索 `dsh-token-insights` 并安装
 
-> 如果没有「发现」标签页，可使用上面的 GitHub 源安装。仓库索引中 0.3.0 和 0.2.0 指向固定 Git commit，0.1.2 才来自 npm 官方源；按 npm 包名安装仍会得到 npm `latest`，不等同于 GitHub 版本。
+> 如果没有「发现」标签页，可使用上面的新包 npm 或 GitHub 源安装。市场索引保留旧包历史并新增新品牌入口；不要让两个包同时激活。
 
 ## 🚀 使用
 
@@ -86,9 +93,7 @@ https://raw.githubusercontent.com/Amer-CN/zcode-usage-stats/main/plugin-market.j
 - 从任一方向再选一行，都能看到同一组会话和所选模型的用量，每页 50 条。「查看明细」展开输入、输出、缓存读、缓存写和缓存命中率。会话优先显示 DSH 标题，缺失时依次回退到标签、稳定 ID 和「未知会话」。有稳定 ID 时可点名称复制。
 - 「返回」逐级回到上一层。「清除筛选」、切换维度或更改日期范围会回到总榜。刷新发布新快照后，当前榜单从新快照第一页读取。
 - 每次打开面板都会发起一次增量刷新：先显示上次完整快照，并在右下角提示「正在获取最新统计数据… / 当前显示上次结果」，每 1.2 秒查询扫描结果；未变化的会话文件按 revision 复用，变化或需要重新核验的来源才重新解析。成功发布后更新快照并移除提示；失败时保留已有贡献并披露 `partial` / 警告，不把失败说成已获最新完整数据。手动点击顶部**「刷新」**使用同一流程；首次安装尚无结果时显示骨架与扫描进度。页面保持打开且本轮结束后，不持续定时扫描。
-- 页脚显示当前版本（如 `v0.3.0`）。仓库打了新 tag 之后，侧栏图标会出现小圆点、页脚出现「vX.Y.Z 可用」：
-  **「复制更新指令」**复制出一句话（「我的 DSH 里装了 zcode-usage-stats 插件，帮我把它更新到 vX.Y.Z…」），
-  贴给 DSH 里的 AI 让它帮你升即可。本插件不做一键更新。
+- 旧桥接版始终显示迁移提示和新包主页链接，不自动安装或替换插件；新包更新使用 `dsh-token-insights-v<semver>` 标签。新旧包缓存身份隔离。
 
 ## ⚙️ 工作原理
 
@@ -103,7 +108,7 @@ https://raw.githubusercontent.com/Amer-CN/zcode-usage-stats/main/plugin-market.j
 GET /api/usage-stats（过宿主信任栅栏：Host/Origin + cookie）
 GET /api/usage-stats/insights · /detail · /detail/sessions ──► 同代快照的分布、排行与明细，代次不符回 409
          │                      └─ 会话页附带 titles：安全读取 DSH 会话标题，缺失时交由前端回退
-GET /api/usage-stats/version ──► GitHub tags（6 小时缓存；离线/限流静默失败）
+GET /api/usage-stats/version ──► dsh-token-insights 仓库中的旧 bridge `v*` tags（6 小时缓存；新包另用品牌前缀）
         │
         ▼
 左侧栏整页前端：手写 SVG 按实测容器宽度 1:1 出图
@@ -160,7 +165,7 @@ GET /api/usage-stats/version ──► GitHub tags（6 小时缓存；离线/限
 
 - 清单声明 DSH `>= 0.2.1-rc.1`；静态兼容矩阵列出 `0.2.1-rc.3`、`0.2.2-rc.1`、`0.2.2-rc.3`、`0.2.2-rc.4`、`0.2.2-rc.5`。2026-12-20 安装版门禁在 DSH `0.3.0-rc.4` 通过；不代表所有声明版本逐项重测，也不证明当前浏览器已加载本地最新客户端。
 - 0.2.0 起入口改为左侧栏：注册 `sidebar.panellist`（`id = dsh-usage-stats`，图标 + 名称）与同名 `main` 整页 key；旧版没有这两个座位时回调不执行，静默不出现，不影响 DSH 启动。
-- 更新检查读 GitHub tags（`api.github.com/repos/Amer-CN/zcode-usage-stats/tags`），只认稳定版 tag（`-rc.x` 不上报），6 小时缓存、失败 30 分钟后重试；离线环境下只是不显示更新条。
+- 旧桥接版更新检查读新仓库 `Amer-CN/dsh-token-insights` 的旧式 `v<semver>` tags；新包只读 `dsh-token-insights-v<semver>`，并按 package/repository/tag prefix 隔离缓存。离线环境不影响统计，只是不显示新版本信息。
 - `locale/*.json`（`meta.title` / `meta.description`）与 `icon.svg` 供插件列表与市场读取展示信息，不需要激活插件。
 - 依赖宿主提供的 `webServer`、`connection` 服务；会话数据直接读 `$DSH_HOME/sessions`（默认 `~/.dsh/sessions`）。
 - 扫描用 `worker_threads` 并发（默认 CPU−1、封顶 4）：`USAGE_STATS_WORKERS=<n>` 改线程数，`USAGE_STATS_NO_WORKERS=1` 退回主线程。线程起不来会自动回退，不影响出数。
@@ -262,18 +267,19 @@ DSH_COMPAT_REQUIRED=1 npm run test:dsh-compat
 
 Windows / PowerShell 可直接运行 `npm test`、`node tests/drilldown-ui.cjs`、`node tests/usage-core.cjs`、`node tests/persistence-recovery.cjs`、`node tests/canonical-retention.cjs` 和两项产物只读检查。完整验收仍使用 Bash；PATH 中找不到时检查已安装 Git Bash（包括非默认盘符），找不到才记录未执行，不用 Node 子集冒充完整验收。
 
-> **发版用脚本，别手改**：`node scripts/release.mjs <新的x.y.z>` —— 它会跑两套门禁、改版本号、提交、
-> 把 `plugin-market.json` 指向新的 release commit 并打 tag，最后把 push 命令打出来。
-> 三条硬规则它都替你盯着：**工作区要干净**、**索引必须指向 release commit**、
-> **只推 main 不推 tag，已装用户就永远看不到这一版**（更新检查读的是 tag）。
-> 先看一遍要做什么可以加 `--dry-run`。
+> **桥接包发布边界**：本工作树只构建并验证旧 npm 包 `zcode-usage-stats@0.4.1`；当前 GitHub 主仓已更名并承载 `dsh-token-insights`。不要从旧桥接树覆盖新仓主分支、发布市场 source commit 或重打新品牌 tag。旧包市场条目保留历史版本，桥接版本通过 npm registry 分发。
 
 > 提 PR 请改 `build/` 下的源文件，并在描述里附上 `bash tests/acceptance.sh` 的输出。
 
 ## 📜 版本历史
 
 <details>
-<summary><b>v0.4.0 阶段版</b>（2026-12-23）· 统计可靠性与卡册扩展</summary>
+<summary><b>v0.4.1 兼容桥接版</b>· 保留旧包并提示迁移到 dsh-token-insights</summary>
+
+| 版本 | 内容 |
+|------|------|
+| v0.4.1 | 保留 `zcode-usage-stats` package/Loader id 和 `dsh-usage-stats` 内部 slot、统计 API、账本/快照与卡册状态；日期范围和排序双写旧/新 localStorage key；更新区常驻迁移提示，不自动并装新包。新安装入口为 `dsh-token-insights`。|
+| v0.4.0 | 兼容桥接的代码基线：统计页可靠性、模型下钻与卡册阶段能力。|
 
 | 版本 | 内容 |
 |------|------|
