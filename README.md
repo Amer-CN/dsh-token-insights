@@ -79,6 +79,11 @@ https://raw.githubusercontent.com/Amer-CN/zcode-usage-stats/main/plugin-market.j
 
 4. 搜索 `zcode-usage-stats` 并安装
 
+同一索引还提供 **「断线重试」** `@amer994/dsh-auto-retry`：请求重试、自动继续、
+备用模型故障转移与中断会话恢复。该条目来自独立的
+[自动重试仓库](https://github.com/Amer-CN/dsh-retry-panel)，`0.6.11` 固定到该仓库的
+代码 commit，不会替换使用统计或修改其安装渠道。添加过上述索引无需再加第二个源，刷新索引后搜索即可。
+
 > 如果没有「发现」标签页，可使用上面的 npm 或 GitHub 源安装。仓库索引中 0.4.0、0.3.0 和 0.2.0 指向固定 Git commit，0.1.2 来自 npm 官方源；直接按 npm 包名安装则使用 npm registry，渠道独立于市场索引。
 
 ## 🚀 使用
