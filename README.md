@@ -47,14 +47,21 @@
 
 前置：已安装 DSH 插件命令（及其要求的 `pnpm`）。
 
+从 npm 官方源安装 `0.4.0`：
+
+```bash
+dsh plugin --profile web add zcode-usage-stats@0.4.0
+```
+
+也可使用 GitHub 源：
+
 ```bash
 dsh plugin --profile web add github:Amer-CN/zcode-usage-stats
 ```
 
-> 如明确要安装 npm registry 版本，命令为 `dsh plugin --profile web add zcode-usage-stats`，但截至 2026-12-20 它会解析到旧版 0.1.2。GitHub 源安装对应市场索引/仓库 commit。要求 DSH `>= 0.2.1-rc.1`；声明范围与实测范围不同，见[兼容性](#-兼容性)。
+> npm `0.4.0` 与 GitHub `v0.4.0` 的统计代码、包配置和卡面素材相同；npm 包补充了本节渠道说明。省略 npm 版本号时使用 registry 的 `latest`。要求 DSH `>= 0.2.1-rc.1`；声明范围与实测范围不同，见[兼容性](#-兼容性)。
 >
-> 截至 2026-12-20 的 registry 核对，npm 官方仅有 `0.1.0` / `0.1.2`，`latest = 0.1.2`；本次 `v0.4.0` 发布到 GitHub tag 和市场索引，没有发布 npm。市场索引中的 0.2.0 / 0.3.0 / 0.4.0 使用固定 Git commit。要装新版请使用 GitHub 源。
-> 国内镜像可能晚于 npm 官方源同步；切换 registry 不会得到仅在 GitHub 发布的 0.4.0。
+> 国内 npm 镜像可能延迟同步新版本；若找不到 `0.4.0`，请使用 npm 官方源 `https://registry.npmjs.org/` 或 GitHub 源。市场索引中的 0.2.0 / 0.3.0 / 0.4.0 仍固定到 Git commit，不受 npm `latest` 变化影响。
 
 安装后重启 DSH 进程，**左侧栏 → 使用统计** 即可打开（设置页里不再有这个分区）。
 
@@ -72,7 +79,7 @@ https://raw.githubusercontent.com/Amer-CN/zcode-usage-stats/main/plugin-market.j
 
 4. 搜索 `zcode-usage-stats` 并安装
 
-> 如果没有「发现」标签页，可使用上面的 GitHub 源安装。仓库索引中 0.4.0、0.3.0 和 0.2.0 指向固定 Git commit，0.1.2 才来自 npm 官方源；按 npm 包名安装仍会得到 npm `latest`，不等同于 GitHub 版本。
+> 如果没有「发现」标签页，可使用上面的 npm 或 GitHub 源安装。仓库索引中 0.4.0、0.3.0 和 0.2.0 指向固定 Git commit，0.1.2 来自 npm 官方源；直接按 npm 包名安装则使用 npm registry，渠道独立于市场索引。
 
 ## 🚀 使用
 
