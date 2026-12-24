@@ -67,10 +67,10 @@ for (const [name, priorTag, targetVersion, expectedTag] of [
 
 const releaseDirectory = makeFixture('dsh-token-insights');
 try {
-  const historical = { name: 'zcode-usage-stats', versions: [
-    { version: '0.4.0', source: { type: 'git', commit: 'f0aeccc0719fa5df5c834af22672f3d155e39da4' } },
+  const sharedEntry = { name: '@amer994/dsh-auto-retry', versions: [
+    { version: '0.6.11', source: { type: 'git', commit: 'e95ddb17a012c58e840fb0aa665f882ea935dafd' } },
   ] };
-  fs.writeFileSync(path.join(releaseDirectory, 'plugin-market.json'), JSON.stringify({ plugins: [historical] }) + '\n');
+  fs.writeFileSync(path.join(releaseDirectory, 'plugin-market.json'), JSON.stringify({ plugins: [sharedEntry] }) + '\n');
   initFixture(releaseDirectory, 'v0.4.0');
   const codeCommit = run('git', ['rev-parse', 'HEAD'], releaseDirectory);
   const result = spawnSync(process.execPath, [path.join(releaseDirectory, 'scripts', 'release.mjs'), '0.4.0', '--skip-tests'], {
@@ -79,9 +79,9 @@ try {
   const output = `${result.stdout || ''}${result.stderr || ''}`;
   assert.equal(result.status, 0, `local first-brand release operation completes without network; ${output}`);
   const market = JSON.parse(fs.readFileSync(path.join(releaseDirectory, 'plugin-market.json'), 'utf8'));
-  assert.deepEqual(market.plugins[0].versions, historical.versions, 'real first-release path preserves old package market history');
-  assert.equal(market.plugins[1].name, 'dsh-token-insights');
-  assert.equal(market.plugins[1].versions[0].source.commit, codeCommit, 'market installs the tested source commit, not the later index commit');
+  assert.deepEqual(market.plugins.find(item => item.name === sharedEntry.name).versions, sharedEntry.versions, 'real first-release path preserves unrelated shared market entries');
+  assert.equal(market.plugins.find(item => item.name === 'dsh-token-insights').versions[0].source.commit, codeCommit, 'market installs the tested source commit, not the later index commit');
+  assert.equal(market.plugins.some(item => item.name === 'zcode-usage-stats'), false, 'new Discover index never revives the retired ZCode package');
   assert.equal(run('git', ['rev-parse', 'refs/tags/v0.4.0^{}'], releaseDirectory), codeCommit, 'the old package tag remains unchanged');
   assert.equal(run('git', ['rev-parse', 'refs/tags/dsh-token-insights-v0.4.0^{}'], releaseDirectory), run('git', ['rev-parse', 'HEAD'], releaseDirectory));
   assert.match(output, /git push origin dsh-token-insights-v0\.4\.0/);
@@ -90,4 +90,4 @@ try {
   fs.rmSync(releaseDirectory, { recursive: true, force: true });
 }
 
-console.log('release-plan: PASS (dry-run non-mutation + full local first release, old history and tag preserved)');
+console.log('release-plan: PASS (dry-run non-mutation + full local first release, shared market entries preserved)');

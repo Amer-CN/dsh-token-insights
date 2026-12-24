@@ -27,7 +27,7 @@
   "scripts": {
     "pack": "npm pack",
     "test": "node tests/scan-core.cjs && node tests/ledger-revision.cjs && node tests/host-scan.cjs && node tests/scan-stability.cjs",
-    "test:rename": "node tests/rename-identity.cjs && node tests/rename-update-source.cjs && node tests/market-release-contract.cjs && node tests/market-bridge-script.cjs && node tests/release-plan.cjs",
+    "test:rename": "node tests/rename-identity.cjs && node tests/rename-update-source.cjs && node tests/market-release-contract.cjs && node tests/release-plan.cjs",
     "test:rename:integration": "node tests/rename-cross-package.cjs",
     "test:dsh-compat": "node tests/dsh-compat-gate.cjs",
     "release": "node scripts/release.mjs"

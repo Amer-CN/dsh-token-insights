@@ -9,6 +9,7 @@ export function isNewBrandFirstRelease(packageJson, version) {
 }
 
 export function upsertMarketPluginVersion(market, { packageJson, version, commit, timestamp, zh, en }) {
+  if (packageJson?.name !== "dsh-token-insights") throw new Error("upsertMarketPluginVersion only updates dsh-token-insights; legacy packages are not listed in Discover");
   let plugin = market.plugins.find((item) => item.name === packageJson.name);
   const repo = String(packageJson.repository?.url || 'https://github.com/Amer-CN/dsh-token-insights').replace(/\.git$/, '');
   const webRepo = repo.replace(/^git\+/, '');
@@ -32,19 +33,6 @@ export function upsertMarketPluginVersion(market, { packageJson, version, commit
     version,
     publishTimestamp: timestamp,
     source: { type: "git", url: `${repo}.git`, commit },
-    engines: { dsh: packageJson.engines?.dsh || ">=0.2.1-rc.1" },
-  };
-  plugin.versions = [entry, ...(plugin.versions || []).filter((item) => item.version !== version)];
-  return market;
-}
-
-export function upsertMarketPluginNpmVersion(market, { packageJson, version, timestamp, registry }) {
-  const plugin = market.plugins.find((item) => item.name === packageJson.name);
-  if (!plugin) throw new Error(`market entry not found for ${packageJson.name}`);
-  const entry = {
-    version,
-    publishTimestamp: timestamp,
-    source: { type: "npm", registry },
     engines: { dsh: packageJson.engines?.dsh || ">=0.2.1-rc.1" },
   };
   plugin.versions = [entry, ...(plugin.versions || []).filter((item) => item.version !== version)];

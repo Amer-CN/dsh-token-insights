@@ -15,7 +15,7 @@
 - 用户已批准：新 npm/package 名为 `dsh-token-insights`；GitHub 直接 rename 原仓为 `Amer-CN/dsh-token-insights`；旧包发布 bridge 版本提示用户迁移。
 - 内部 `PLUGIN_ID = dsh-usage-stats`、sidebar/main key、patch id `usage-stats`、`/api/usage-stats/**`、`usage-stats-state.json`、`usage-stats-snapshot.json`、cards state 文件与统计口径不改。
 - 新旧包不得同时在同一 profile bundle 中激活；profile 切换必须替换 link/依赖，不并装共享路由。
-- 旧 market entry 的历史版本和 source 不改；新 entry 从新品牌自己的 `0.4.0` commit 开始，不复制旧 npm/Git 版本。
+- 当前 Discover index 只列 `dsh-token-insights` 与其他仍在用插件，不列旧 `zcode-usage-stats` package name；旧包和历史 release/tag 在 GitHub/npm 保留兼容说明，bridge 可通过旧线 tag 提示既有安装迁移。
 - Market index 的 Git index URL 要求 icon 为 HTTPS absolute URL 或 data URL；不得写 bare relative `icon.svg`。新仓改名后使用同源 raw HTTPS icon URL，并验证 redirect semantics。
 - 兼容期内旧 localStorage key 为桥接主值；新旧包双写旧 key，新包并镜像新 key。旧值有效时冲突采用旧值，旧值缺失/损坏/不可读才 fallback 到新 key。升级→修改→降级→修改→再升级不得丢日期范围或卡册排序；模型映射与卡级仍使用原 profile 数据协议。
 - 不读写真实统计账本/会话/收藏数据；profile 操作只改 package manifest、lock/workspace/link，执行前备份并记录。
@@ -102,14 +102,14 @@
 - Test: `tests/market-index.cjs`, `tests/release-plan.cjs`, package dry-run
 
 **Interfaces:**
-- Old market entry `zcode-usage-stats` keeps historical versions/source unchanged.
-- New market entry is created by the new-brand first-release helper only after it has the real release source commit; it uses title/description/repository/new Git URL, an absolute same-origin raw HTTPS icon URL, and only the new package’s `0.4.0` Git source. The pre-release index must not contain a placeholder source commit.
+- Current Discover index must not contain a `zcode-usage-stats` row; old package history remains on GitHub/npm, not as a current Discover result.
+- Current market index lists `dsh-token-insights` first and does not include the old `zcode-usage-stats` package name; the legacy package remains available through its npm/GitHub compatibility path, not a Discover result. The new entry is created by the first-release helper only after it has the real release source commit, with absolute same-origin raw HTTPS icon and its own `0.4.0` Git source; no placeholder SHA.
 - Release helper uses the new package-specific tag and does not reject the new `0.4.0` because legacy `v0.4.0` exists. npm availability is a separate registry preflight.
 
-- [x] **Step 1: Write RED market tests**：`market-release-contract.cjs`, `market-bridge-script.cjs` and `release-plan.cjs` cover old history, unrelated shared entries, icon shape, new vs legacy tag namespace, npm preflight, source-commit selection and full local first-release behavior.
+- [x] **Step 1: Write RED market tests**：`market-release-contract.cjs` and `release-plan.cjs` cover hiding legacy package name from Discover, preserving unrelated shared entries, icon shape, package-tag namespace and release source-commit selection.
 - [x] **Step 2: Run RED**：the market contract caught the checked-in new entry pointing at placeholder commit `5765e71`; it also first caught the relative icon shape.
 - [x] **Step 3: Implement market/release changes**：remove the pre-release placeholder entry; release helper adds it with the real code SHA and absolute raw HTTPS icon, keeps legacy history, and tags `dsh-token-insights-v0.4.0`.
-- [x] **Step 4: Run GREEN**：lifecycle-aware `npm run test:rename` and local `test:rename:integration` pass; `market-bridge-script.cjs` covers published/404 npm preflight in a local HTTP fixture. Both `npm pack --dry-run --json` listings contain 61 intended files and no tests/scratch/profile data. Registry preflight returned E404 (name/version still free).
+- [x] **Step 4: Run GREEN**：`npm run test:rename` / local `test:rename:integration` pass; lifecycle test asserts no retired package in Discover. Both `npm pack --dry-run --json` listings contain 61 intended files and no tests/scratch/profile data. Npm preflight returned 404 before user decided not to log in.
 
 ### Task 5: Rename GitHub repo and migrate profiles
 
@@ -124,8 +124,8 @@
 - GitHub current repo URL becomes `https://github.com/Amer-CN/dsh-token-insights`; old URL redirect must be probed, but market fetch uses `redirect:error`, so new market URL is mandatory.
 - Profile dependencies and bundle names use `dsh-token-insights`; only one shared `usage-stats` patch active.
 
-- [ ] **Step 1: Prepare backups**：copy both profile manifests/lock/workspace/link metadata to a dated external backup; do not modify real stats state.
-- [ ] **Step 2: Rename GitHub repository**：perform authenticated rename via GitHub settings/API; verify new URL, old redirect behavior, branch/tag refs and raw market URL.
+- [x] **Step 1: Prepare backups**：verified SHA-256 copies of both profiles’ `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and old/new package-link metadata saved under `F:/AIXM/DSH-Plugins/token-usage-stats/backups/rename-token-insights-20261224-pre-switch/`; no stats/session/card data copied.
+- [x] **Step 2: Rename GitHub repository**：repo renamed to `Amer-CN/dsh-token-insights`; main pushed to `ff73aa3`, tag `dsh-token-insights-v0.4.0` peel verified; old/new raw market URLs both serve the three-entry index after CDN propagation, and the old GitHub URL resolves to the renamed repo.
 - [ ] **Step 3: Update profiles**：replace old package link/bundle with new package, update lock/workspace and node_modules link while DSH is not using them; preserve other plugins.
 - [ ] **Step 4: Verify profiles**：inspect both manifests/locks, run installed DSH Config/compat inspection, ensure no duplicate old/new bundle. First installation-mode verification must ensure pnpm link points to the new package and DSH doesn't report unknown/missing package; retain backup for rollback.
 
@@ -135,9 +135,10 @@
 - External: GitHub main/tag/index, npm `dsh-token-insights@0.4.0`, old package bridge `zcode-usage-stats@0.4.1`.
 - Test: full acceptance, npm registry metadata/tarball, GitHub refs, market install target, DSH UI details/icon.
 
-- [ ] **Step 1: Run final gates**：`npm test`, `npm run test:rename`, full `bash tests/acceptance.sh`, `DSH_BRIDGE_TEST_HARNESS=../zcode-usage-stats-bridge/tests/client-harness.cjs npm run test:rename:integration`, `DSH_COMPAT_REQUIRED=1 npm run test:dsh-compat`, package/client/card checks. If the bridge harness is absent, the integration command must fail loudly, not report a pass.
-- [ ] **Step 2: Publish new package**：publish fixed `dsh-token-insights@0.4.0` public; read registry metadata/tarball and compare every packed file. New repo tag uses `dsh-token-insights-v0.4.0`, not old repo's `v0.4.0`; new updater filters this prefix only.
-- [ ] **Step 3: Publish old bridge**：publish `zcode-usage-stats@0.4.1` with migration prompt; verify old package metadata and no statistics protocol change. Create `v0.4.1` from the bridge commit and push that legacy tag to the renamed repo so old update checks can see it; add the old entry as npm source with `node scripts/market-bridge.mjs 0.4.1` only after registry preflight confirms publication. `npm whoami` must succeed before attempting publish.
-- [ ] **Step 4: Verify GitHub/market**：read new repo refs, tag, market source commit, icon URL and install target; confirm old historical entry remains untouched.
+- [x] **Step 1: Run final gates**：new `npm test` + acceptance 58/58 + installed DSH 0.4.0-alpha.1 compatibility; bridge `npm test` + acceptance 57/57 + installed DSH compatibility; brand/market/temporary-repo tests and new→bridge→new integration all pass. Both pack dry-runs contain 61 intended files.
+- [x] **Step 2a: Publish GitHub release source/tag**：new brand main/market pushed and `dsh-token-insights-v0.4.0` tag peel verified; release market source commit is `5ce5323` (before index commit).
+- [ ] **Step 2b: Publish npm package**：publish fixed `dsh-token-insights@0.4.0` public and read back registry metadata/tarball. Registry currently returns 404 and `npm whoami` returns E401; user chose not to log in yet.
+- [ ] **Step 3: Publish old bridge**：publish `zcode-usage-stats@0.4.1` with migration prompt; verify old package metadata and no statistics protocol change. Create `v0.4.1` from the bridge commit and push that legacy tag to the renamed repo so existing old installs can discover the migration prompt. Do not add the legacy package back to the current Discover index. `npm whoami` must succeed before attempting publish.
+- [ ] **Step 4: Verify GitHub/market**：read new repo refs, tag, market source commit, icon URL and install target; confirm current Discover index has no legacy package row, and old GitHub/npm compatibility path remains available.
 - [ ] **Step 5: Verify user-facing surfaces**：after recomposition/reload, inspect installed row title/icon, discover row icon, stats page refresh and album migration prompt. Report rendered UI only when directly observed.
 - [ ] **Step 6: Record handoff**：update AGENTS/README with new current package/repo, old compatibility entry, profile migration date, and unresolved card performance/material work.

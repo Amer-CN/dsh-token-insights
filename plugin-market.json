@@ -11,22 +11,25 @@
   "metadata": {},
   "plugins": [
     {
-      "name": "zcode-usage-stats",
+      "name": "dsh-token-insights",
       "title": {
-        "en": "Usage Statistics",
-        "zh": "使用统计"
+        "en": "Token Insights",
+        "zh": "用量洞察"
       },
       "description": {
-        "en": "Token usage statistics for DeepSeek Harness: daily and hourly trends, per-model breakdown, activity heatmap, and session/message totals.",
-        "zh": "DeepSeek Harness 的 Token 用量统计：按天/按小时趋势、模型用量、活跃热力图，以及会话/消息累计。"
+        "en": "Token usage across every session: daily and hourly trends, per-model breakdown, an activity heatmap, and session and message totals.",
+        "zh": "全量会话的 Token 用量：按天/按小时趋势、模型用量、活跃热力图，以及会话与消息累计。"
       },
       "author": "Amer-CN",
-      "homepage": "https://github.com/Amer-CN/zcode-usage-stats",
+      "homepage": "https://github.com/Amer-CN/dsh-token-insights",
       "repository": {
-        "url": "https://github.com/Amer-CN/zcode-usage-stats"
+        "url": "https://github.com/Amer-CN/dsh-token-insights"
       },
+      "icon": "https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/icon.svg",
       "metadata": {
         "keywords": [
+          "dsh",
+          "deepseek-harness",
           "dsh-plugin",
           "token",
           "usage",
@@ -39,46 +42,11 @@
       "versions": [
         {
           "version": "0.4.0",
-          "publishTimestamp": 1798016356,
+          "publishTimestamp": 1798067059,
           "source": {
             "type": "git",
-            "url": "https://github.com/Amer-CN/zcode-usage-stats.git",
-            "commit": "f0aeccc0719fa5df5c834af22672f3d155e39da4"
-          },
-          "engines": {
-            "dsh": ">=0.2.1-rc.1"
-          }
-        },
-        {
-          "version": "0.3.0",
-          "publishTimestamp": 1795787178,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Amer-CN/zcode-usage-stats.git",
-            "commit": "9f87f74eb8f84730f9f9ef4fe897db03a9a443f1"
-          },
-          "engines": {
-            "dsh": ">=0.2.1-rc.1"
-          }
-        },
-        {
-          "version": "0.2.0",
-          "publishTimestamp": 1795422600,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Amer-CN/zcode-usage-stats.git",
-            "commit": "6737e70684987b8430ce69cc17569ede234a2858"
-          },
-          "engines": {
-            "dsh": ">=0.2.1-rc.1"
-          }
-        },
-        {
-          "version": "0.1.2",
-          "publishTimestamp": 1793312622,
-          "source": {
-            "type": "npm",
-            "registry": "https://registry.npmjs.org/"
+            "url": "https://github.com/Amer-CN/dsh-token-insights.git",
+            "commit": "5ce5323e43ccef46cf0c3e9a475bcc76646c0b9a"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.1"
@@ -125,50 +93,6 @@
           },
           "engines": {
             "dsh": ">=0.2.2-rc.2"
-          }
-        }
-      ]
-    },
-    {
-      "name": "dsh-token-insights",
-      "title": {
-        "en": "Token Insights",
-        "zh": "用量洞察"
-      },
-      "description": {
-        "en": "Token usage across every session: daily and hourly trends, per-model breakdown, an activity heatmap, and session and message totals.",
-        "zh": "全量会话的 Token 用量：按天/按小时趋势、模型用量、活跃热力图，以及会话与消息累计。"
-      },
-      "author": "Amer-CN",
-      "homepage": "https://github.com/Amer-CN/dsh-token-insights",
-      "repository": {
-        "url": "https://github.com/Amer-CN/dsh-token-insights"
-      },
-      "icon": "https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/icon.svg",
-      "metadata": {
-        "keywords": [
-          "dsh",
-          "deepseek-harness",
-          "dsh-plugin",
-          "token",
-          "usage",
-          "statistics",
-          "使用统计"
-        ],
-        "labels": [],
-        "sortKeys": {}
-      },
-      "versions": [
-        {
-          "version": "0.4.0",
-          "publishTimestamp": 1798067059,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Amer-CN/dsh-token-insights.git",
-            "commit": "5ce5323e43ccef46cf0c3e9a475bcc76646c0b9a"
-          },
-          "engines": {
-            "dsh": ">=0.2.1-rc.1"
           }
         }
       ]

@@ -84,7 +84,7 @@ https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/plugin-market.
 [自动重试仓库](https://github.com/Amer-CN/dsh-retry-panel)，`0.6.11` 固定到该仓库的
 代码 commit，不会替换使用统计或修改其安装渠道。添加过上述索引无需再加第二个源，刷新索引后搜索即可。
 
-> 如果没有「发现」标签页，可使用上面的 npm 或 GitHub 源安装。市场索引把 `dsh-token-insights`、旧 bridge 和 `@amer994/dsh-auto-retry` 作为独立条目；旧版本历史不挪入新品牌，自动重试也不会替换用量插件或修改其安装渠道。
+> 如果没有「发现」标签页，可使用上面的 npm 或 GitHub 源安装。当前索引只列新品牌 `dsh-token-insights` 与 `@amer994/dsh-auto-retry`；旧 `zcode-usage-stats` 包仍保留在 npm/GitHub 为既有安装提供兼容迁移提示，但不再作为新 Discover 条目展示。自动重试不会替换用量插件或修改其安装渠道。
 
 ## 🚀 使用
 

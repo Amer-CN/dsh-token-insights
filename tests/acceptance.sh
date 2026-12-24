@@ -37,7 +37,7 @@ node tests/slots.cjs >/dev/null 2>&1; chk $? "侧栏入口 / main 整页 / 不�
 node tests/version-core.cjs >/dev/null 2>&1; chk $? "版本比较与更新判定"
 node tests/version-cache-race.cjs; chk $? "版本缓存并发初始化 / 坏缓存与网络失败"
 node tests/update-bar-copy.cjs; chk $? "更新指令复制反馈 / 最新请求 / 卸载保护"
-node tests/rename-identity.cjs && node tests/rename-update-source.cjs && node tests/market-release-contract.cjs && node tests/market-bridge-script.cjs && node tests/release-plan.cjs; chk $? "品牌身份 / 市场图标 / npm bridge和新旧发版tag"
+node tests/rename-identity.cjs && node tests/rename-update-source.cjs && node tests/market-release-contract.cjs && node tests/release-plan.cjs; chk $? "品牌身份 / 发现市场隐藏旧包 / 图标和新发版tag"
 
 echo "=== 7. 整页渲染（版本号 / 更新条 / 宽屏环图）==="
 W=1280 node tests/harness.cjs >/dev/null 2>&1
