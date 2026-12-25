@@ -65,49 +65,6 @@
           }
         }
       ]
-    },
-    {
-      "name": "@amer994/dsh-auto-retry",
-      "title": {
-        "en": "Auto retry",
-        "zh": "断线重试"
-      },
-      "description": {
-        "en": "Configure request retries, automatic continuation, model failover, and interrupted-session recovery for DeepSeek Harness.",
-        "zh": "为 DeepSeek Harness 配置请求重试、自动继续、模型故障转移与中断会话恢复。"
-      },
-      "icon": "https://raw.githubusercontent.com/Amer-CN/dsh-retry-panel/e95ddb17a012c58e840fb0aa665f882ea935dafd/icon.svg",
-      "author": "Amer-CN",
-      "homepage": "https://github.com/Amer-CN/dsh-retry-panel",
-      "repository": {
-        "url": "https://github.com/Amer-CN/dsh-retry-panel"
-      },
-      "metadata": {
-        "keywords": [
-          "dsh-plugin",
-          "retry",
-          "auto-continue",
-          "failover",
-          "watchdog",
-          "断线重试"
-        ],
-        "labels": [],
-        "sortKeys": {}
-      },
-      "versions": [
-        {
-          "version": "0.6.11",
-          "publishTimestamp": 1798046229,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Amer-CN/dsh-retry-panel.git",
-            "commit": "e95ddb17a012c58e840fb0aa665f882ea935dafd"
-          },
-          "engines": {
-            "dsh": ">=0.2.2-rc.2"
-          }
-        }
-      ]
     }
   ]
 }

@@ -53,7 +53,7 @@
 dsh plugin --profile web add github:Amer-CN/dsh-token-insights
 ```
 
-也可在下方「发现」市场安装。索引按版本固定到对应的 Git 提交。npm 渠道请先用 `npm view dsh-token-insights version --registry=https://registry.npmjs.org/` 核对可用版本。
+也可从 DSH「发现」市场安装。当前个人集合索引按版本固定到对应的 Git 提交。npm 渠道请先用 `npm view dsh-token-insights version --registry=https://registry.npmjs.org/` 核对可用版本。
 
 要求 DSH `>= 0.2.1-rc.1`，实测范围见[兼容性](#-兼容性)。旧包 `zcode-usage-stats` 与新包共用统计数据和 API，同一 profile 只启用其中一个包。
 
@@ -61,24 +61,21 @@ dsh plugin --profile web add github:Amer-CN/dsh-token-insights
 
 ### 通过插件市场「发现」安装（可选）
 
-DSH 0.2.1 的「发现」市场是实验性功能，默认不启用、索引源为空。把本仓库的市场索引加入后，可以直接在「发现」里搜索安装：
+DSH「发现」市场是实验性功能，默认不启用。要浏览 Amer-CN 的全部公开 DSH 插件，只需添加个人集合索引：
 
 1. 启用 DSH 的实验性插件市场（若你的版本提供「发现」标签页）
 2. 插件 → **发现** → **添加索引源**
 3. 填入：
 
 ```text
-https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/plugin-market.json
+https://raw.githubusercontent.com/Amer-CN/dsh-plugins/main/plugin-market.json
 ```
 
-4. 搜索 `dsh-token-insights` 并安装
+4. 搜索 `dsh-token-insights` 或其他插件并安装
 
-同一索引还提供 **「断线重试」** `@amer994/dsh-auto-retry`：请求重试、自动继续、
-备用模型故障转移与中断会话恢复。该条目来自独立的
-[自动重试仓库](https://github.com/Amer-CN/dsh-retry-panel)，`0.6.11` 固定到该仓库的
-代码 commit，不会替换使用统计或修改其安装渠道。添加过上述索引无需再加第二个源，刷新索引后搜索即可。
+本仓库仍保留旧 `plugin-market.json` 兼容文件，但只列用量洞察；其中已移除断线重试条目。旧入口不再是个人插件集合的推荐地址。
 
-> 如果没有「发现」标签页，可使用上面的 GitHub 源安装。当前索引只列新品牌 `dsh-token-insights` 与 `@amer994/dsh-auto-retry`；旧 `zcode-usage-stats` 包仍保留在 npm/GitHub 为既有安装提供兼容迁移提示，但不再作为新 Discover 条目展示。自动重试不会替换用量插件或修改其安装渠道。
+> 如果没有「发现」标签页，可使用上面的 GitHub 源安装。旧 `zcode-usage-stats` 包仍保留在 npm/GitHub 为既有安装提供兼容迁移提示，但不作为新 Discover 条目展示。
 
 ## 🚀 使用
 

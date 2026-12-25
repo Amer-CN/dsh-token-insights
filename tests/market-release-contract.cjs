@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
   const market = JSON.parse(fs.readFileSync(path.join(root, 'plugin-market.json'), 'utf8'));
   assert.equal(market.plugins[0]?.name, 'dsh-token-insights', 'current brand is the first Discover result');
   assert.equal(market.plugins.some(plugin => plugin.name === 'zcode-usage-stats'), false, 'the retired ZCode package must not appear in the current Discover index');
-  assert.ok(market.plugins.some(plugin => plugin.name === '@amer994/dsh-auto-retry'), 'unrelated shared Discover plugins remain');
+  assert.equal(market.plugins.some(plugin => plugin.name === '@amer994/dsh-auto-retry'), false, 'auto-retry is listed only in the personal collection index, not the legacy usage index');
 
   const release = await import(pathToFileURL(path.join(root, 'scripts', 'release-core.mjs')).href);
   assert.equal(release.releaseTagFor('dsh-token-insights', '0.4.0'), 'dsh-token-insights-v0.4.0');

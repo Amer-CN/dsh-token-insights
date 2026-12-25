@@ -33,7 +33,7 @@ const root = path.join(__dirname, '..');
   assert.match(readme, /text=dsh-token-insights/, 'current product header uses the new brand');
   assert.ok(readme.includes('dsh plugin --profile web add github:Amer-CN/' + pkg.name), 'install docs use the current GitHub repository');
   assert.ok(readme.includes('npm view ' + pkg.name + ' version --registry=https://registry.npmjs.org/'), 'registry check uses the current package');
-  assert.match(readme, /raw\.githubusercontent\.com\/Amer-CN\/dsh-token-insights\/main\/plugin-market\.json/, 'market docs point at renamed repository');
+  assert.match(readme, /raw\.githubusercontent\.com\/Amer-CN\/dsh-plugins\/main\/plugin-market\.json/, 'market docs point at the canonical personal collection');
   assert.doesNotMatch(readme, /zcode-usage-stats@0\.4\.0/, 'current install instructions do not route new users to the retired package');
   assert.match(product, /^# dsh-token-insights/m);
   assert.match(design, /^name: dsh-token-insights$/m);
