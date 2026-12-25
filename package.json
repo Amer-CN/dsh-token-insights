@@ -1,6 +1,6 @@
 {
   "name": "dsh-token-insights",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "DeepSeek Harness 本地用量洞察：全历史 Token 统计、趋势、项目与会话下钻，以及模型收藏卡册。",
   "type": "module",
   "main": "./lib/index.mjs",
