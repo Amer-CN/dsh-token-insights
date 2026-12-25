@@ -8,7 +8,7 @@
 
 [![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&size=19&pause=1200&color=1D5FD0&center=true&vCenter=true&width=620&lines=%E5%85%A8%E5%8E%86%E5%8F%B2%E4%BC%9A%E8%AF%9D%E6%9C%AC%E5%9C%B0%E6%89%AB%E6%8F%8F%EF%BC%8C%E4%B8%80%E7%9C%BC%E7%9C%8B%E6%87%82%20Token%20%E8%8A%B1%E5%9C%A8%E5%93%AA;%E7%94%A8%E9%87%8F%E8%B6%8B%E5%8A%BF%20%C3%97%20%E6%A8%A1%E5%9E%8B%E4%BB%AA%E8%A1%A8%E7%9B%98%20%C3%97%20%E6%B4%BB%E8%B7%83%E7%83%AD%E5%8A%9B%E5%9B%BE;%E7%BA%AF%E6%9C%AC%E5%9C%B0%E7%BB%9F%E8%AE%A1%20%C2%B7%20%E4%B8%8D%E4%B8%8A%E4%BC%A0%20%C2%B7%20%E9%9B%B6%E5%9B%BE%E8%A1%A8%E5%BA%93%E4%BE%9D%E8%B5%96)](https://git.io/typing-svg)
 
-[![Version](https://img.shields.io/badge/Version-v0.4.0-1D5FD0?style=for-the-badge)](#-版本历史)
+[![Version](https://img.shields.io/badge/Version-v0.4.1-1D5FD0?style=for-the-badge)](#-版本历史)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0E7C86?style=for-the-badge)](#-安装)
 [![图表](https://img.shields.io/badge/图表-手写SVG-F59E0B?style=for-the-badge)](#-设计与实现)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](#-许可与致谢)
@@ -47,21 +47,15 @@
 
 前置：已安装 DSH 插件命令（及其要求的 `pnpm`）。
 
-从 npm 官方源安装当前品牌包 `0.4.0`：
-
-```bash
-dsh plugin --profile web add dsh-token-insights@0.4.0
-```
-
-也可使用 GitHub 源：
+从 GitHub 安装用量洞察（v0.4.1）：
 
 ```bash
 dsh plugin --profile web add github:Amer-CN/dsh-token-insights
 ```
 
-> npm `dsh-token-insights@0.4.0` 与 GitHub 新品牌 release 的统计代码、包配置和卡面素材相同；npm 包补充了本节渠道说明。省略 npm 版本号时使用 registry 的 `latest`。要求 DSH `>= 0.2.1-rc.1`；声明范围与实测范围不同，见[兼容性](#-兼容性)。旧 `zcode-usage-stats` 作为兼容桥接包保留统计数据/API，并提示迁移；同一 profile 不要同时启用两个包。
->
-> 国内 npm 镜像可能延迟同步新版本；若找不到 `0.4.0`，请使用 npm 官方源 `https://registry.npmjs.org/` 或 GitHub 源。新品牌市场索引固定到自己的 Git commit；旧品牌 entry 的历史版本仍保留在同一 index 中。
+也可在下方「发现」市场安装。索引按版本固定到对应的 Git 提交。npm 渠道请先用 `npm view dsh-token-insights version --registry=https://registry.npmjs.org/` 核对可用版本。
+
+要求 DSH `>= 0.2.1-rc.1`，实测范围见[兼容性](#-兼容性)。旧包 `zcode-usage-stats` 与新包共用统计数据和 API，同一 profile 只启用其中一个包。
 
 安装后重启 DSH 进程，**左侧栏 → 使用统计** 即可打开（设置页里不再有这个分区）。
 
@@ -84,12 +78,12 @@ https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/plugin-market.
 [自动重试仓库](https://github.com/Amer-CN/dsh-retry-panel)，`0.6.11` 固定到该仓库的
 代码 commit，不会替换使用统计或修改其安装渠道。添加过上述索引无需再加第二个源，刷新索引后搜索即可。
 
-> 如果没有「发现」标签页，可使用上面的 npm 或 GitHub 源安装。当前索引只列新品牌 `dsh-token-insights` 与 `@amer994/dsh-auto-retry`；旧 `zcode-usage-stats` 包仍保留在 npm/GitHub 为既有安装提供兼容迁移提示，但不再作为新 Discover 条目展示。自动重试不会替换用量插件或修改其安装渠道。
+> 如果没有「发现」标签页，可使用上面的 GitHub 源安装。当前索引只列新品牌 `dsh-token-insights` 与 `@amer994/dsh-auto-retry`；旧 `zcode-usage-stats` 包仍保留在 npm/GitHub 为既有安装提供兼容迁移提示，但不再作为新 Discover 条目展示。自动重试不会替换用量插件或修改其安装渠道。
 
 ## 🚀 使用
 
 - 左侧栏点「使用统计」打开整页；再点一次别的会话就回到对话。
-- `v0.4.0` 的「卡册」按模型家族累计实际用量，已接入 DeepSeek、Claude、GPT 与 Kimi 五级卡面。Claude Opus、Sonnet、Haiku 共用一张「大小姐」，Kimi 与 Moonshot 共用一张「Kimi娘」；满足门槛后可手动逐级从 N 升到 UR，已获得的卡面可在历史查看器中回看。没有该家族的用量时不会凭空发卡。**卡册仍是阶段功能：部分卡面尚未完成，部分设备可能卡顿，后续继续优化；统计页不以卡册完工作为更新前提。** GitHub 发布不等于运行中的宿主已升级，安装后仍须重启并重新加载客户端。
+- 「卡册」按模型家族累计实际用量，已接入 DeepSeek、Claude、GPT、Kimi 与 Gemini 五级卡面。Claude Opus、Sonnet、Haiku 共用一张「大小姐」，Kimi 与 Moonshot 共用一张「Kimi娘」；满足门槛后可手动逐级从 N 升到 UR，已获得的卡面可在历史查看器中回看。没有该家族的用量时不会凭空发卡。**卡册仍是阶段功能：部分卡面尚未完成，部分设备可能卡顿，后续继续优化；统计页不以卡册完工作为更新前提。** GitHub 发布不等于运行中的宿主已升级，安装后仍须重启并重新加载客户端。
 - 「卡册 → 模型归属」使用[本地模型品牌目录](docs/model-vendor-catalog.md)自动识别 MiniMax、Agnes、蚂蚁百灵 Ling 等系列，兼容中转前后缀、中文标签和连写型号。匿名模型可以单独指定。切到「全部模型」可查看自动识别结果或手动纠正，已有的手动选择优先。
 - 顶部切换时间范围；默认选中**「今天」**，之后的选择会保存在本地，关闭再打开仍沿用上次范围（自定义区间也会恢复起止日期）；存储不可用或内容无效时安全回退到今天。**「全部」**显示自使用以来的所有数据。
 - 更名兼容期内，新旧包都会双写日期范围和卡册排序的旧/新 localStorage 键；有效旧值优先，新值只在旧值缺失或无效时回退。账本、卡册等级与历史沿用原 profile 协议。迁移时只启用一个包，不会自动安装替代包。
@@ -99,7 +93,7 @@ https://raw.githubusercontent.com/Amer-CN/dsh-token-insights/main/plugin-market.
 - 从任一方向再选一行，都能看到同一组会话和所选模型的用量，每页 50 条。「查看明细」展开输入、输出、缓存读、缓存写和缓存命中率。会话优先显示 DSH 标题，缺失时依次回退到标签、稳定 ID 和「未知会话」。有稳定 ID 时可点名称复制。
 - 「返回」逐级回到上一层。「清除筛选」、切换维度或更改日期范围会回到总榜。刷新发布新快照后，当前榜单从新快照第一页读取。
 - 每次打开面板都会发起一次增量刷新：先显示上次完整快照，并在右下角提示「正在获取最新统计数据… / 当前显示上次结果」，每 1.2 秒查询扫描结果；未变化的会话文件按 revision 复用，变化或需要重新核验的来源才重新解析。成功发布后更新快照并移除提示；失败时保留已有贡献并披露 `partial` / 警告，不把失败说成已获最新完整数据。手动点击顶部**「刷新」**使用同一流程；首次安装尚无结果时显示骨架与扫描进度。页面保持打开且本轮结束后，不持续定时扫描。
-- 页脚显示当前版本（如 `v0.4.0`）。仓库打了新 tag 之后，侧栏图标会出现小圆点、页脚出现「vX.Y.Z 可用」：
+- 页脚显示当前版本（如 `v0.4.1`）。仓库打了新 tag 之后，侧栏图标会出现小圆点、页脚出现「vX.Y.Z 可用」：
   **「复制更新指令」**复制出一句话（「我的 DSH 里装了 dsh-token-insights 插件，帮我把它更新到 vX.Y.Z…」），
   贴给 DSH 里的 AI 让它帮你升即可。本插件不做一键更新。
 
@@ -268,8 +262,8 @@ DSH_COMPAT_REQUIRED=1 npm run test:dsh-compat
 # 10. 品牌、市场索引、release tag 与npm桥接合同
 npm run test:rename
 
-# 11. 新旧包本地往返；需同目录存在旧bridge worktree，或设 DSH_BRIDGE_TEST_HARNESS
-DSH_BRIDGE_TEST_HARNESS=../zcode-usage-stats-bridge/tests/client-harness.cjs npm run test:rename:integration
+# 11. 新旧包本地往返；需同目录存在旧bridge worktree，或将 DSH_BRIDGE_TEST_HARNESS 设为旧包 tests/client-harness.cjs 的绝对路径
+npm run test:rename:integration
 ```
 
 验收脚本会按窗口宽度（320 / 410 / 620 / 900 / 1280）渲染预览 HTML（`tests/preview-*.html`），检查几何、WCAG 对比度、色板、侧栏与更新契约，并运行用量口径、下钻交互、标题、Token 格式、历史身份、持久化恢复及卡册生命周期回归。复制回归覆盖界面提交后、被动 effect 前的成功和失败；卡册回归覆盖材质迟到、销毁、触摸兼容点击与动画收尾。
@@ -292,10 +286,11 @@ Windows / PowerShell 可直接运行 `npm test`、`node tests/drilldown-ui.cjs`�
 ## 📜 版本历史
 
 <details>
-<summary><b>v0.4.0 阶段版</b>（2026-12-23）· 统计可靠性与卡册扩展</summary>
+<summary><b>v0.4.1</b>（2026-12-25）· Gemini 五级收藏卡</summary>
 
 | 版本 | 内容 |
 |------|------|
+| v0.4.1 | 「卡册」新增 Gemini 五级立绘与随倾角变化的材质。已有 Gemini 用量与等级沿用原记录。 |
 | v0.4.0 | ① **统计页可靠性**：每次打开都核对最新会话；旧快照先显示并明确提示刷新；未变化来源按 revision 复用，canonical 历史保留不降级；账本/快照提交与恢复、异常行、迁移和 stale generation 回归补齐。② **下钻与模型归属**：模型 → 项目 → 会话、标题读取、厂商/家族目录、手动精确归属和四桶明细继续保持本地口径。③ **卡册阶段能力**：DeepSeek、Claude、GPT、Kimi 家族和模型归属/等级/历史查看/升级回归纳入本版；卡册仍是持续完善中的阶段功能，部分卡面、性能和交互细节后续继续优化，不把本版宣称为最终卡册。④ **兼容与门禁**：当前安装版 DSH 0.3.0-rc.4 的认证/路由兼容门禁通过；发布包只包含仓库允许列入的源码、客户端、素材与文档。|
 
 </details>
@@ -318,7 +313,8 @@ Windows / PowerShell 可直接运行 `npm test`、`node tests/drilldown-ui.cjs`�
 ## 🙏 许可与致谢
 
 - 代码以 **MIT License** 发布，见 [LICENSE](LICENSE)。
-- 卡面立绘不属于代码的 MIT 许可：[DeepSeek 鲸鱼娘](assets/cards/SOURCE.md) 按 CC BY-NC-SA 4.0 使用；[Claude 大小姐](assets/cards/SOURCE.claude.md) 使用 ApprenTice 参考 ZipZipPipe 角色设计制作的 AI 辅助改编图，按 [CC BY-NC-SA 4.0](assets/cards/LICENSE.claude-art.txt) 使用；[GPT 龙娘](assets/cards/SOURCE.gpt.md) 与 [Kimi娘](assets/cards/SOURCE.kimi.md) 由 ZipZipPipe 创作，依各图记录的作者分享声明而非 MIT 或统一 CC 许可使用，Kimi 要求署名、不可商用。GPT 素材再分发条件、Kimi 分享声明的具体适用范围，以及 [OpenAI 标记](assets/cards/SOURCE.gpt-mark.md) 的装饰性使用仍须在公开分发前单独核清，不以本地接入代表授权已完成。[Claude Spark](assets/cards/SOURCE.claude-mark.md) 与 [Clawd](assets/cards/SOURCE.claude-mascot.md) 的相关权利归 Anthropic 所有。卡册的「收藏说明」也提供逐图出处。
+- [Gemini 立绘](assets/cards/SOURCE.gemini.md) 的角色形象设计参考小叶子XIYZ（B 站），美术和制作由喵了个猫了个咪了个猫完成。原画来自 [meow-ai-arena](https://github.com/chen-006/meow-ai-arena)，按[上游 MIT 许可](assets/cards/LICENSE.gemini.txt)使用。
+- 以下立绘各有许可：[DeepSeek 鲸鱼娘](assets/cards/SOURCE.md) 按 CC BY-NC-SA 4.0 使用；[Claude 大小姐](assets/cards/SOURCE.claude.md) 使用 ApprenTice 参考 ZipZipPipe 角色设计制作的 AI 辅助改编图，按 [CC BY-NC-SA 4.0](assets/cards/LICENSE.claude-art.txt) 使用；[GPT 龙娘](assets/cards/SOURCE.gpt.md) 与 [Kimi娘](assets/cards/SOURCE.kimi.md) 由 ZipZipPipe 创作，依各图记录的作者分享声明而非 MIT 或统一 CC 许可使用，Kimi 要求署名、不可商用。GPT 素材再分发条件、Kimi 分享声明的具体适用范围，以及 [OpenAI 标记](assets/cards/SOURCE.gpt-mark.md) 的装饰性使用仍须在公开分发前单独核清，不以本地接入代表授权已完成。[Claude Spark](assets/cards/SOURCE.claude-mark.md) 与 [Clawd](assets/cards/SOURCE.claude-mascot.md) 的相关权利归 Anthropic 所有。卡册的「收藏说明」也提供逐图出处。
 - 上游致谢：基于 [qianxiao1213/zcode-usage-stats](https://github.com/qianxiao1213/zcode-usage-stats) 重构——图表界面与配色全部重写，数据聚合层在其基线上演进。
 - 本插件为非官方社区项目，与 DeepSeek / ZCode 无关联。
 

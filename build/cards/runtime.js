@@ -104,8 +104,9 @@ function mountCollectibleCard(host, options) {
     });
     root.querySelectorAll('.archive-foot [data-critical="sample"],.archive-foot span:last-child').forEach((node) => { node.textContent = "累计用量"; });
     root.querySelectorAll('.archive-foot [data-critical="serial"],.archive-foot span:first-child').forEach((node) => { node.textContent = material.serial; });
+    const name = material.brand === material.nickname ? material.brand : material.brand + " " + material.nickname;
     root.querySelector(".card-controller").setAttribute("aria-label",
-      material.brand + " " + material.nickname + " " + next.tier + " 收藏卡，累计 Token " + text + "。悬停或方向键倾斜，点击或 Enter 取出，Escape 收回。");
+      name + " " + next.tier + " 收藏卡，累计 Token " + text + "。悬停或方向键倾斜，点击或 Enter 取出，Escape 收回。");
   }
   update(options);
   return { update, destroy() {

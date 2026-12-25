@@ -50,6 +50,7 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   assert.equal(h.findByText('Claude 素材与许可')?.props.href, '/api/usage-stats/card-assets/SOURCE.claude.md');
   assert.equal(h.findByText('GPT 素材与许可')?.props.href, '/api/usage-stats/card-assets/SOURCE.gpt.md');
   assert.equal(h.findByText('Kimi 素材与许可')?.props.href, '/api/usage-stats/card-assets/SOURCE.kimi.md');
+  assert.equal(h.findByText('Gemini 素材与许可')?.props.href, '/api/usage-stats/card-assets/SOURCE.gemini.md');
   const rules = h.textOf(h.findByClass('ust-album-rules'));
   assert.match(rules, /ZipZipPipe/, 'the card discloses the creator attribution');
   assert.match(rules, /GPT 素材与许可/, 'the card directs users to its source record');

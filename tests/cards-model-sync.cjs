@@ -16,9 +16,10 @@ const hash = (name) => crypto.createHash('sha256').update(canonicalBytes(name, p
 
 (async () => {
   const { ARTWORK_FAMILIES, familyOf, buildCards } = await import(pathToFileURL(path.join(root, 'lib/tier-core.mjs')).href);
-  assert.deepEqual([...ARTWORK_FAMILIES].sort(), ['claude', 'deepseek', 'gpt', 'kimi']);
-  const days = [{ date: '2026-12-08', total: 400, byModel: [
+  assert.deepEqual([...ARTWORK_FAMILIES].sort(), ['claude', 'deepseek', 'gemini', 'gpt', 'kimi']);
+  const days = [{ date: '2026-12-08', total: 500, byModel: [
     { model: 'openai/gpt-5.2', total: 100 }, { model: 'relay/chatgpt-4o', total: 100 }, { model: 'claude-opus-4-6', total: 100 },
+    { model: 'google/gemini-2.5-pro', total: 70 }, { model: 'gemini-2.5-flash', total: 30 },
     { model: 'relay/kimi-k2', total: 60 }, { model: 'moonshot-v1-8k', total: 40 },
   ] }];
   assert.equal(familyOf('openai/gpt-5.2').key, 'gpt');
@@ -32,6 +33,11 @@ const hash = (name) => crypto.createHash('sha256').update(canonicalBytes(name, p
   assert.equal(cards.find((card) => card.key === 'kimi').artwork, true);
   assert.equal(cards.find((card) => card.key === 'kimi').total, 100);
   assert.equal(cards.find((card) => card.key === 'kimi').activeDays, 1);
+  const geminiCards = cards.filter(card => card.key === 'gemini');
+  assert.equal(geminiCards.length, 1);
+  assert.equal(geminiCards[0].artwork, true);
+  assert.equal(geminiCards[0].total, 100);
+  assert.equal(hash('gemini-v2-upstream.png'), '23e6430592cb27dcd2d11280611dbe3f7280036ab1b5910d7376e205769ae4a8');
   assert.deepEqual(buildCards([], null).cards, [], 'available artwork does not create a card without usage');
   assert.equal(hash('claude-apprentice-cutout.png'), '7b75520c07d14e575358a6d7cf4054a08110813fcdbc60bcddca629f0642bd30');
   assert.equal(hash('gpt-dragon-cutout.png'), 'bcbf1ede56df90f77f25e6abfc1c9530ca06a0e38acaeff887c4223533516327');
@@ -70,16 +76,19 @@ const hash = (name) => crypto.createHash('sha256').update(canonicalBytes(name, p
   for (const name of ['claude-reading-room-mask.svg', 'gpt-dragon-cutout.png', 'gpt-openai-mark.svg',
     'gpt-openai-mark-pattern.svg', 'gpt-openai-mark-foil.svg', 'gpt-scale-engraving.svg',
     'noto-serif-sc-longniang-600.ttf', 'SOURCE.gpt.md', 'SOURCE.gpt-mark.md', 'LICENSE.NotoSerifSC-GPT.txt',
+    'gemini-v2-upstream.png', 'gemini-sparkle-foil.svg', 'gemini-coin-cut.svg', 'SOURCE.gemini.md', 'LICENSE.gemini.txt',
     'kimi-cutout.png', 'kimi-mark.svg', 'kimi-mark-pattern.svg', 'kimi-lunar-engraving.svg',
     'kimi-ssr-lunar-scorefield.svg', 'noto-serif-sc-kiminiang-600.ttf', 'SOURCE.kimi.md']) {
     assert.ok(CARD_ASSETS[name], 'asset is served: ' + name);
     assert.deepEqual(canonicalBytes(name, path.join(root, 'assets/cards', name)), canonicalBytes(name, path.join(reference, name)), 'published asset matches the reference: ' + name);
   }
   for (const name of ['claude-reading-room-mask.svg', 'gpt-openai-mark-foil.svg', 'gpt-scale-engraving.svg', 'noto-serif-sc-longniang-600.ttf',
+    'gemini-sparkle-foil.svg', 'gemini-coin-cut.svg',
     'kimi-lunar-engraving.svg', 'kimi-ssr-lunar-scorefield.svg', 'noto-serif-sc-kiminiang-600.ttf']) {
     assert.ok(css.includes('/api/usage-stats/card-assets/' + name), 'CSS uses the host route: ' + name);
     assert.ok(!css.includes('url("' + name + '")'), 'no relative asset URL: ' + name);
   }
+  assert.ok(runtime.includes('/api/usage-stats/card-assets/gemini-v2-upstream.png'));
   assert.ok(runtime.includes('/api/usage-stats/card-assets/gpt-dragon-cutout.png'));
   for (const name of ['kimi-cutout.png', 'kimi-mark.svg', 'kimi-mark-pattern.svg']) {
     assert.ok(runtime.includes('/api/usage-stats/card-assets/' + name), 'Kimi runtime uses the host route: ' + name);
@@ -91,5 +100,5 @@ const hash = (name) => crypto.createHash('sha256').update(canonicalBytes(name, p
   assert.ok(css.includes('folio-room-press'));
   assert.ok(css.includes('data-gpt-hierarchy="quiet"'));
   assert.ok(!runtime.includes('gpt-obsidian-hall.svg'));
-  console.log('cards-model-sync: PASS (GPT + Kimi families / approved PNGs and CSS / Claude parity / bundled materials and host assets)');
+  console.log('cards-model-sync: PASS (GPT + Kimi + Gemini families / approved PNGs and CSS / Claude parity / bundled materials and host assets)');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

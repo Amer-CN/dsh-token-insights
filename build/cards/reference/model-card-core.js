@@ -54,6 +54,12 @@
       art: 'kimi-cutout.png', width: 1152, height: 2048, face: '0.48177083 0.14208984 0.07291667 0.03759766',
       alt: 'Kimi娘，银白长发，女仆头饰配月牙与棱镜发饰，深蓝星空乐谱披风，腰间挂长笛',
       mark: 'kimi-mark-pattern.svg', relief: 'kimi-mark.svg', wordmark: ['KIMI']
+    },
+    gemini: {
+      brand: 'Gemini', nickname: 'Gemini', serial: 'GM · 008', signature: '',
+      art: 'gemini-v2-upstream.png', width: 1024, height: 1536, face: '0.4800 0.1760 0.0900 0.0470',
+      alt: 'Gemini 蓝紫长发猫耳角色，异色瞳、彩色尾巴、深色短夹克与手持金币',
+      wordmark: ['GEMINI'], setting: 'gemini'
     }
   };
   const plain = { brand: '模型', nickname: '收藏卡', serial: '', signature: '', width: 340, height: 476, face: '', alt: '', wordmark: [] };
@@ -71,6 +77,19 @@
   <span class="folio-stamp optical" aria-hidden="true"></span>
   <img class="folio-clawd optical" src="claude-code-mascot.svg" alt="" width="36" height="24" draggable="false">`;
 
+  const geminiLandscape =
+    '<span class="gemini-landscape-relief optical"></span>' +
+    '<span class="gemini-lathe optical"></span>' +
+    '<svg class="gemini-sparks optical" viewBox="0 0 340 476" aria-hidden="true" fill="currentColor">' +
+      '<path d="M71 93l2 7 6 2-6 2-2 7-2-7-6-2 6-2zM267 79l1 5 5 1-5 2-1 5-2-5-4-2 4-1zM57 332l2 6 6 2-6 2-2 7-2-7-6-2 6-2z"/>' +
+      '<circle cx="82" cy="94" r="1.7"/><circle cx="46" cy="326" r="1.7"/><circle cx="300" cy="362" r="2"/>' +
+    '</svg>' +
+    '<svg class="gemini-fan optical" aria-hidden="true" viewBox="0 0 340 476" fill="none" stroke="currentColor">' +
+      '<path d="M17 234a153 153 0 0 1 306 0M23 234a147 147 0 0 1 294 0"/>' +
+      '<path stroke-dasharray="1 5" stroke-width="1.8" d="M27 234a143 143 0 0 1 286 0"/>' +
+      '<path d="M17 234q14-8 22 2t20 2m222 0q10 8 21-2t21-2"/>' +
+    '</svg>';
+
   function cardMarkup(main, material) {
     const id = name => (main ? ` id="${name}"` : '');
     const art = `<img class="character"${id('character')}${material.art ? ` src="${material.art}"` : ''} width="${material.width}" height="${material.height}" alt="${main ? material.alt : ''}" draggable="false" data-face="${material.face}">`;
@@ -78,7 +97,9 @@
     const dragon = material.setting === 'dragon';
     const ocean = material === MODEL_MATERIALS.deepseek;
     const world = manuscript ? '<span class="manuscript-world"></span>' : dragon ? '<span class="dragon-world"></span>' : ocean ? '<span class="sea-world"></span><span class="distant-orb"></span><span class="sea-stars"></span>' : '<span class="plain-world"></span>';
-    const distant = manuscript ? readingRoom : dragon ? '<span class="dragon-crest optical"></span><svg class="dragon-orbits" viewBox="0 0 340 476" fill="none" aria-hidden="true"><circle cx="170" cy="193" r="126"/><circle cx="170" cy="193" r="132"/><path d="M38 193h12m240 0h12M170 61v12m0 240v12M77 100l8 8m170 170 8 8M77 286l8-8m170-170 8-8"/></svg>' : ocean ? '<span class="whale-relief optical"></span><span class="water-emboss optical"></span><span class="constellation"></span><span class="water-orbit orbit-one"></span><span class="water-orbit orbit-two"></span>' : '';
+    const distant = manuscript ? readingRoom : dragon ? '<span class="dragon-crest optical"></span><svg class="dragon-orbits" viewBox="0 0 340 476" fill="none" aria-hidden="true"><circle cx="170" cy="193" r="126"/><circle cx="170" cy="193" r="132"/><path d="M38 193h12m240 0h12M170 61v12m0 240v12M77 100l8 8m170 170 8 8M77 286l8-8m170-170 8-8"/></svg>' : ocean ? '<span class="whale-relief optical"></span><span class="water-emboss optical"></span><span class="constellation"></span><span class="water-orbit orbit-one"></span><span class="water-orbit orbit-two"></span>'
+      : material.setting === 'gemini' ? geminiLandscape : '';
+    const reflections = '<span class="character-pearl optical" aria-hidden="true"></span><span class="character-gloss optical" aria-hidden="true"></span>';
     return `<span class="card-presenter"><span class="card-popover-rotation"><span class="card-scale"${id('cardScale')}><button class="card-controller"${id('card')} type="button" aria-describedby="cardHelp" aria-expanded="false"><span class="scene"${id('scene')}>`+
       `<span class="plane background-plane" data-plane="background" data-thickness="3.2"><span class="card-stock"></span><span class="world-clip">${world}<span class="background-finish optical" aria-hidden="true"><span class="holo-card__sparkle"></span><span class="directional-sheen"></span><span class="window-scan"></span></span></span></span>` +
       `<span class="plane distant-plane" data-plane="distant" data-thickness="0.5" aria-hidden="true">${distant}</span>` +
@@ -86,7 +107,7 @@
       `<span class="plane back-type-plane" data-plane="backType" data-thickness="0.7" aria-hidden="true"><span class="back-type">${material.wordmark.join('<br>')}</span></span>` +
       '<span class="plane frame-plane" data-plane="frame" data-thickness="1.8" aria-hidden="true"><span class="outer-frame"></span><span class="frame-finish optical"><span class="holo-card__sparkle"></span></span><span class="art-window"></span><span class="frame-notch notch-left"></span><span class="frame-notch notch-right"></span></span>' +
       `<span class="plane identity-plane" data-plane="identity" data-thickness="1.4"><span class="identity"><span class="brand-lockup"><span class="brand-icon" aria-hidden="true"></span><strong>${material.brand}</strong><span class="edition">MODEL COLLECTION</span></span><span class="model-tag">${material.nickname}</span></span></span>` +
-      `<span class="plane character-plane" data-plane="character" data-thickness="1.6"><span class="character-art">${art}<span class="character-finish optical" aria-hidden="true"><span class="holo-card__sparkle"></span><span class="directional-sheen"></span></span><span class="character-reflect"><span class="character-pearl optical" aria-hidden="true"></span><span class="character-gloss optical" aria-hidden="true"></span></span></span></span>` +
+      `<span class="plane character-plane" data-plane="character" data-thickness="1.6"><span class="character-art">${art}<span class="character-finish optical" aria-hidden="true"><span class="holo-card__sparkle"></span><span class="directional-sheen"></span></span>${material.setting === 'gemini' ? reflections : `<span class="character-reflect">${reflections}</span>`}</span></span>` +
       `<span class="plane subtitle-plane" data-plane="subtitle" data-thickness="0.7" aria-hidden="true"><span class="signature">${material.signature}</span></span>` +
       '<span class="plane insignia-plane" data-plane="insignia" data-thickness="1.6"><span class="rarity"><b></b><small></small></span></span>' +
       '<span class="plane ledger-plane" data-plane="ledger" data-thickness="2"><span class="ledger"><span class="ledger-total"><small>累计 TOKEN</small><strong>223.41<span>亿</span></strong></span><span class="ledger-meta"><span>示例用量</span><span class="ledger-note"></span></span></span></span>' +
@@ -172,6 +193,17 @@
       energyField.appendChild(glints);
       return;
     }
+    if (materialOf(root.dataset.model).setting === 'gemini') {
+      energyField.insertAdjacentHTML('beforeend',
+        '<svg class="gemini-ribbon optical" viewBox="0 0 340 476" fill="none" aria-hidden="true">' +
+          '<path d="M20 336Q46 390 158 351T319 246Q341 181 289 148C319 186 335 220 300 258Q224 349 90 363Q40 367 20 336Z"/>' +
+        '</svg><span class="gemini-light-motes optical"><i></i><i></i><i></i><i></i></span>');
+      distant.insertAdjacentHTML('beforeend',
+        '<svg class="gemini-stitch-motion" viewBox="0 0 340 476" fill="none" aria-hidden="true">' +
+          '<path d="M20 310C30 255 128 258 104 310S10 353 14 301Q17 273 85 258M246 201C285 232 331 210 323 185S294 202 307 207Q327 218 322 255"/>' +
+        '</svg>');
+      return;
+    }
     ['energy-motes', 'energy-trail'].forEach(name => {
       const node = document.createElement('span');
       node.className = `${name} optical`;
@@ -192,6 +224,13 @@
     root.style.setProperty('--model-relief', material.relief ? `url("${material.relief}")` : 'none');
     root.dataset.modelMark = material.mark ? root.dataset.model : 'plain';
     root.innerHTML = cardMarkup(main, material);
+    if (material.setting === 'gemini') {
+      const imprint = document.createElement('span');
+      imprint.className = 'gemini-title-imprint optical';
+      imprint.setAttribute('aria-hidden', 'true');
+      imprint.textContent = 'GEMINI';
+      root.querySelector('.distant-plane').appendChild(imprint);
+    }
     applyTier(root, root.dataset.tier);
     labelSample(root);
     buildThickness(root.querySelector('.scene'));
@@ -240,8 +279,37 @@
     if (!isLive()) throw new Error('Card material generation expired');
     return URL.createObjectURL(blob);
   }
+  // The card uses the full native PNG. Keep white fibres and pigmented satin
+  // separate so the two moving bands can change colour without bleaching ink.
+  function paintGeminiMasks(image, source, pearl, gloss) {
+    const width = image.naturalWidth, height = image.naturalHeight;
+    const [cx, cy, rx, ry] = image.dataset.face.split(' ').map(Number);
+    for (let y = 0; y < height; y++) {
+      const v = y / height;
+      for (let x = 0; x < width; x++) {
+        const index = (y * width + x) * 4;
+        const alpha = source[index + 3] / 255;
+        if (!alpha) continue;
+        const u = x / width;
+        const face = Math.hypot((u - cx) / rx, (v - cy) / ry);
+        const coin = Math.hypot((u - .211) / .062, (v - .125) / .052);
+        const keep = alpha * smooth(1.04, 1.32, face) * smooth(.94, 1.2, coin);
+        if (!keep) continue;
+        const r = source[index] / 255, g = source[index + 1] / 255, b = source[index + 2] / 255;
+        const value = Math.max(r, g, b);
+        const chroma = value - Math.min(r, g, b);
+        const cool = smooth(.015, .09, b - r);
+        const pink = smooth(.08, .32, b - g) * smooth(.12, .3, r - g);
+        const cloth = Math.max(cool, pink) * smooth(.10, .36, value) * (1 - smooth(.84, .99, value) * .55);
+        const white = smooth(.65, .86, value) * (1 - smooth(.06, .14, chroma)) * (1 - smooth(.008, .036, r - b));
+        pearl.data[index] = 255 * keep * Math.min(1, .84 * cloth + .34 * white);
+        gloss.data[index] = 255 * keep * Math.min(1, cloth + .18 * white);
+      }
+    }
+  }
   async function reflectanceMasks(image, material, isLive) {
-    const width = 360;
+    const gemini = material.setting === 'gemini';
+    const width = gemini ? image.naturalWidth : 360;
     const height = Math.round(width * image.naturalHeight / image.naturalWidth);
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -249,28 +317,32 @@
     const context = canvas.getContext('2d', { willReadFrequently: true });
     context.drawImage(image, 0, 0, width, height);
     const source = context.getImageData(0, 0, width, height).data;
-    const [faceX, faceY, faceRx, faceRy] = (image.dataset.face || '0 0 0 0').split(' ').map(Number);
     const pearl = context.createImageData(width, height);
     const gloss = context.createImageData(width, height);
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const index = (y * width + x) * 4;
-        const alpha = source[index + 3] / 255;
-        if (!alpha) continue;
-        const r = source[index] / 255, g = source[index + 1] / 255, b = source[index + 2] / 255;
-        const value = Math.max(r, g, b);
-        const saturation = value ? (value - Math.min(r, g, b)) / value : 0;
-        const skin = smooth(.03, .09, r - b) * smooth(.45, .62, value) * smooth(.04, .08, saturation) * (1 - smooth(.5, .62, saturation)) * (r >= g ? 1 : .3);
-        const white = smooth(.7, .86, value) * (1 - smooth(.1, .22, saturation)) * (1 - skin);
-        const enamel = material.setting === 'scriptorium'
-          ? smooth(.17, .32, r - b) * smooth(.35, .66, saturation) * (1 - smooth(.66, .90, g))
-          : smooth(.02, .1, b - r);
-        const glossColor = enamel * (1 - white) * (1 - skin);
-        const face = faceRx ? Math.hypot((x / width - faceX) / faceRx, (y / height - faceY) / faceRy) : 9;
-        const keep = alpha * smooth(1, 1.3, face);
-        pearl.data[index] = 255 * white * keep;
-        // White folds take a little of the gloss band too, so satin and hair shine together.
-        gloss.data[index] = 255 * Math.min(1, glossColor * (.25 + .75 * smooth(.3, .85, value)) + white * .45) * keep;
+    if (gemini) {
+      paintGeminiMasks(image, source, pearl, gloss);
+    } else {
+      const [faceX, faceY, faceRx, faceRy] = (image.dataset.face || '0 0 0 0').split(' ').map(Number);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const index = (y * width + x) * 4;
+          const alpha = source[index + 3] / 255;
+          if (!alpha) continue;
+          const r = source[index] / 255, g = source[index + 1] / 255, b = source[index + 2] / 255;
+          const value = Math.max(r, g, b);
+          const saturation = value ? (value - Math.min(r, g, b)) / value : 0;
+          const skin = smooth(.03, .09, r - b) * smooth(.45, .62, value) * smooth(.04, .08, saturation) * (1 - smooth(.5, .62, saturation)) * (r >= g ? 1 : .3);
+          const white = smooth(.7, .86, value) * (1 - smooth(.1, .22, saturation)) * (1 - skin);
+          const enamel = material.setting === 'scriptorium'
+            ? smooth(.17, .32, r - b) * smooth(.35, .66, saturation) * (1 - smooth(.66, .90, g))
+            : smooth(.02, .1, b - r);
+          const glossColor = enamel * (1 - white) * (1 - skin);
+          const face = faceRx ? Math.hypot((x / width - faceX) / faceRx, (y / height - faceY) / faceRy) : 9;
+          const keep = alpha * smooth(1, 1.3, face);
+          pearl.data[index] = 255 * white * keep;
+          // White folds take a little of the gloss band too, so satin and hair shine together.
+          gloss.data[index] = 255 * Math.min(1, glossColor * (.25 + .75 * smooth(.3, .85, value)) + white * .45) * keep;
+        }
       }
     }
     const pearlUrl = await alphaUrl(context, canvas, pearl, isLive);

@@ -1845,8 +1845,11 @@ window.__ModuleLoader__.load({
 							" · ",
 							element("a", { href: "/api/usage-stats/card-assets/SOURCE.gpt.md", target: "_blank", rel: "noopener" }, "GPT 素材与许可", element(IconArrowUpRight)),
 							" · ",
-							element("a", { href: "/api/usage-stats/card-assets/SOURCE.kimi.md", target: "_blank", rel: "noopener" }, "Kimi 素材与许可", element(IconArrowUpRight))),
-						element("p", null, "GPT 与 Kimi 角色由 ZipZipPipe 创作；原图来源、改图说明与作者声明分别见对应素材与许可。Kimi 按作者分享声明署名、不可商用；人物与品牌不属于代码 MIT 许可，公开分发前仍须核清各自权利。"))),
+							element("a", { href: "/api/usage-stats/card-assets/SOURCE.kimi.md", target: "_blank", rel: "noopener" }, "Kimi 素材与许可", element(IconArrowUpRight)),
+							" · ",
+							element("a", { href: "/api/usage-stats/card-assets/SOURCE.gemini.md", target: "_blank", rel: "noopener" }, "Gemini 素材与许可", element(IconArrowUpRight))),
+						element("p", null, "GPT 与 Kimi 角色由 ZipZipPipe 创作；原图来源、改图说明与作者声明分别见对应素材与许可。Kimi 按作者分享声明署名、不可商用；人物与品牌不属于代码 MIT 许可，公开分发前仍须核清各自权利。"),
+						element("p", null, "Gemini 角色形象设计参考：小叶子XIYZ（B 站）", element("br"), "美术和制作：喵了个猫了个咪了个猫。立绘按上游 MIT 许可使用。"))),
 				viewing ? element(TierViewer, {
 					key: viewing.card.key,
 					card: viewing.card, tier: viewing.tier, serial: cards.indexOf(viewing.card) + 1, flying: !!flight,

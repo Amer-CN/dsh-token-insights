@@ -97,6 +97,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
         next: { tier: 'R', days: 7, equiv: 5, ready: true } },
       { key: 'gpt', label: 'GPT', tier: 'N', artwork: true, total: 2234100000, activeDays: 150, equivDays: 150,
         next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+      { key: 'gemini', label: 'Gemini', tier: 'UR', artwork: true, total: 1111000000, activeDays: 180, equivDays: 170, next: null },
       { key: 'kimi', label: 'Kimi', tier: 'SSR', artwork: true, total: 3210000000, activeDays: 150, equivDays: 150,
         next: { tier: 'UR', days: 90, equiv: 150, ready: true } },
     ] };
@@ -297,14 +298,23 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       assert.equal(await ev('Boolean(document.querySelector(".ust-card-runtime"))'), false);
       for (let i = 0; i < 3; i++) {
         await ev('document.querySelector("#ust-tab-album").click()');
-        await until('document.querySelectorAll(".ust-card-runtime").length === 4 && [...document.querySelectorAll(".ust-card-runtime")].every(scope=>scope.dataset.reflect === "ready")', 'real React album mount');
-        assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 4, 'StrictMode did not leave duplicate cards');
+        await until('document.querySelectorAll(".ust-card-runtime").length === 5 && [...document.querySelectorAll(".ust-card-runtime")].every(scope=>scope.dataset.reflect === "ready")', 'real React album mount');
+        assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 5, 'StrictMode did not leave duplicate cards');
         assert.deepEqual(await ev(`[...document.querySelectorAll('.card-size')].map(el=>[el.dataset.model,el.querySelector('.archive-number').textContent])`),
-          [['deepseek','398.69'],['kimi','32.1'],['gpt','22.34'],['claude','12.34']], 'default usage sort keeps each amount on its own print');
+          [['deepseek','398.69'],['kimi','32.1'],['gpt','22.34'],['claude','12.34'],['gemini','11.11']], 'default usage sort keeps each amount on its own print');
         assert.equal(await ev('document.querySelectorAll(".ust-card-back").length'), 1, '其他模型保留待制作卡背');
-        assert.deepEqual(await ev(`[...document.querySelectorAll('.character-plane>.character-art>img')].map(image=>({src:image.getAttribute('src').split('/').pop(),alt:image.alt.includes({claude:'Claude',gpt:'GPT',deepseek:'鲸鱼娘',kimi:'Kimi娘'}[image.closest('.card-size').dataset.model])}))`), [
+        assert.deepEqual(await ev(`[...document.querySelectorAll('.character-plane>.character-art>img')].map(image=>({src:image.getAttribute('src').split('/').pop(),alt:image.alt.includes({claude:'Claude',gpt:'GPT',deepseek:'鲸鱼娘',kimi:'Kimi娘',gemini:'Gemini'}[image.closest('.card-size').dataset.model])}))`), [
           { src: 'deepseek-classic-cutout.png', alt: true }, { src: 'kimi-cutout.png', alt: true }, { src: 'gpt-dragon-cutout.png', alt: true }, { src: 'claude-apprentice-cutout.png', alt: true },
-        ], '真实入口同时挂载四种完整人物');
+          { src: 'gemini-v2-upstream.png', alt: true },
+        ], '真实入口同时挂载五种完整人物');
+        const gemini = await ev(`(() => {
+          const root = document.querySelector('.card-size[data-model="gemini"]');
+          const image = root.querySelector('.character-art img');
+          return [image.naturalWidth, image.naturalHeight, root.querySelector('.gemini-title-imprint').textContent,
+            root.querySelector('.archive-number').textContent, getComputedStyle(root.querySelector('.etched-foil')).display,
+            getComputedStyle(root.querySelector('.foil-band')).display, root.querySelectorAll('.gemini-ribbon').length];
+        })()`);
+        assert.deepEqual(gemini, [1024, 1536, 'GEMINI', '11.11', 'block', 'block', 1], 'Gemini material survives the plain-mark fallback');
         await until(`[...document.querySelectorAll('.card-size[data-model="claude"] .character-plane>.character-art>img,.card-size[data-model="claude"] .folio-clawd')].length===2&&[...document.querySelectorAll('.card-size[data-model="claude"] .character-plane>.character-art>img,.card-size[data-model="claude"] .folio-clawd')].every(image=>image.complete&&image.naturalWidth>0)`, 'Claude portrait and mascot assets load');
         const claudeImages = await ev(`[...document.querySelectorAll('.card-size[data-model="claude"] .character-plane>.character-art>img,.card-size[data-model="claude"] .folio-clawd')].map(image=>({name:image.className,src:image.getAttribute('src'),width:image.naturalWidth}))`);
         assert.ok(claudeImages.some(image=>image.name.split(' ').includes('folio-clawd')&&image.src==='/api/usage-stats/card-assets/claude-code-mascot.svg'&&image.width>0), 'Claude mascot uses its allowlisted same-origin asset');
@@ -366,7 +376,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       await sleep(150);
       assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 0);
       assert.deepEqual(errors, []);
-      console.log('cards-browser: PASS (assembled plugin + React 18 StrictMode / DeepSeek + GPT + Claude + Kimi / repeated mount / GPT N→R, Kimi SSR→UR and Claude N→UR / history + replay / popover / cleanup)');
+      console.log('cards-browser: PASS (assembled plugin + React 18 StrictMode / DeepSeek + GPT + Claude + Kimi + Gemini / repeated mount / GPT N→R, Kimi SSR→UR and Claude N→UR / history + replay / popover / cleanup)');
       return;
     }
     const ready = `document.querySelector('.ust-card-runtime[data-reflect="ready"] .card-size[data-viewport-rule]')`;
@@ -626,6 +636,46 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
           }))`);
           await verifyFocusedMotion();
         } else assert.ok(!kimi.score[0].includes('kimi-ssr-lunar-scorefield.svg'), 'Kimi SSR score is absent from ' + tier);
+      }
+      for (const tier of ['N', 'R', 'SR', 'SSR', 'UR']) {
+        await ev(`instance.destroy();
+          instance = mountCollectibleCard(document.querySelector('.face'), {
+            family: 'gemini', tier: '${tier}', usage: '11.11亿'
+          })`);
+        await verifyTierSharpness('gemini', tier);
+        const gemini = await ev(`(() => {
+          const card = document.querySelector('.card-size[data-model="gemini"]');
+          const portrait = card.querySelector('.character-plane');
+          const frame = card.querySelector('.frame-plane');
+          const image = portrait.querySelector('.character-art > img');
+          const depth = plane => parseFloat(plane.style.getPropertyValue('--z'));
+          const isVisible = selector => getComputedStyle(card.querySelector(selector)).display !== 'none';
+          return {
+            art: [image.getAttribute('src'), image.naturalWidth, image.naturalHeight],
+            ink: card.querySelector('.gemini-title-imprint').textContent,
+            foil: isVisible('.etched-foil'),
+            gloss: isVisible('.character-gloss'),
+            ribbon: !!card.querySelector('.gemini-ribbon'),
+            flat: card.querySelector('.scene').classList.contains('is-flat'),
+            z: [depth(portrait), depth(frame)],
+            overFrame: Boolean(frame.compareDocumentPosition(portrait) & Node.DOCUMENT_POSITION_FOLLOWING)
+          };
+        })()`);
+        assert.deepEqual(gemini.art, ['/api/usage-stats/card-assets/gemini-v2-upstream.png', 1024, 1536]);
+        assert.equal(gemini.ink, 'GEMINI');
+        assert.equal(gemini.foil, true, 'plain branding must not hide the coin engraving');
+        assert.equal(gemini.gloss, tier !== 'N', 'only the matte tier suppresses portrait light');
+        assert.equal(gemini.ribbon, tier === 'UR');
+        assert.equal(gemini.flat, tier === 'N');
+        assert.equal(gemini.overFrame, tier === 'UR', 'only UR paints over the frame at rest');
+        const [portraitZ, frameZ] = gemini.z;
+        if (tier === 'N') assert.deepEqual(gemini.z, [0, 0]);
+        else assert.ok(portraitZ > 0 && (tier === 'UR' ? portraitZ > frameZ : portraitZ < frameZ));
+        if (process.env.CARD_SCREENSHOT) {
+          const shot = await send('Page.captureScreenshot', { format: 'png' });
+          const filename = process.env.CARD_SCREENSHOT.replace(/\.png$/, '-gemini-' + tier + '.png');
+          fs.writeFileSync(filename, Buffer.from(shot.data, 'base64'));
+        }
       }
       if(process.env.CARD_TEST_TRACE) await ev(`window.__cardErrors=[];addEventListener('error',e=>__cardErrors.push('error: '+(e.message||e.target?.src||e.type)),true);addEventListener('unhandledrejection',e=>__cardErrors.push('rejection: '+(e.reason?.stack||e.reason)))`);
       await ev(`instance.destroy();window.multiHosts=Array.from({length:3},()=>{const host=document.createElement('div');host.className='face';document.querySelector('.ust-page').appendChild(host);return host});
@@ -997,6 +1047,6 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
     assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 0);
     assert.deepEqual(errors, []);
     console.log(process.env.CARD_FULL_PAGE ? 'cards-browser: PASS (full pane / DeepSeek five tiers / 320–1280 / popover / cleanup)' :
-      'cards-browser: PASS (DeepSeek + Claude + GPT + Kimi five tiers / 40 same-projection sharpness states / Kimi background + SSR lunar foil / tier parity / same-frame clipping / 320–1280 / raster budget / frame cadence / stable light + zoom / interrupt + reduced motion + focused keyboard restore / scoped cleanup)');
+      'cards-browser: PASS (DeepSeek + Claude + GPT + Kimi + Gemini five tiers / 50 same-projection sharpness states / Kimi background + SSR lunar foil / tier parity / same-frame clipping / 320–1280 / raster budget / frame cadence / stable light + zoom / interrupt + reduced motion + focused keyboard restore / scoped cleanup)');
   } finally { socket?.close(); browser.kill(); server.close(); }
 })().catch((error) => { console.error(error); server.close(); process.exitCode = 1; });
