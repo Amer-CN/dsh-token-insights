@@ -197,7 +197,7 @@
       energyField.insertAdjacentHTML('beforeend',
         '<svg class="gemini-ribbon optical" viewBox="0 0 340 476" fill="none" aria-hidden="true">' +
           '<path d="M20 336Q46 390 158 351T319 246Q341 181 289 148C319 186 335 220 300 258Q224 349 90 363Q40 367 20 336Z"/>' +
-        '</svg><span class="gemini-light-motes optical"><i></i><i></i><i></i><i></i></span>');
+        '</svg><span class="gemini-light-motes optical"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>');
       distant.insertAdjacentHTML('beforeend',
         '<svg class="gemini-stitch-motion" viewBox="0 0 340 476" fill="none" aria-hidden="true">' +
           '<path d="M20 310C30 255 128 258 104 310S10 353 14 301Q17 273 85 258M246 201C285 232 331 210 323 185S294 202 307 207Q327 218 322 255"/>' +
