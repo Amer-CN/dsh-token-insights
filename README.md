@@ -8,7 +8,7 @@
 
 [![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&size=19&pause=1200&color=1D5FD0&center=true&vCenter=true&width=620&lines=%E5%85%A8%E5%8E%86%E5%8F%B2%E4%BC%9A%E8%AF%9D%E6%9C%AC%E5%9C%B0%E6%89%AB%E6%8F%8F%EF%BC%8C%E4%B8%80%E7%9C%BC%E7%9C%8B%E6%87%82%20Token%20%E8%8A%B1%E5%9C%A8%E5%93%AA;%E7%94%A8%E9%87%8F%E8%B6%8B%E5%8A%BF%20%C3%97%20%E6%A8%A1%E5%9E%8B%E4%BB%AA%E8%A1%A8%E7%9B%98%20%C3%97%20%E6%B4%BB%E8%B7%83%E7%83%AD%E5%8A%9B%E5%9B%BE;%E7%BA%AF%E6%9C%AC%E5%9C%B0%E7%BB%9F%E8%AE%A1%20%C2%B7%20%E4%B8%8D%E4%B8%8A%E4%BC%A0%20%C2%B7%20%E9%9B%B6%E5%9B%BE%E8%A1%A8%E5%BA%93%E4%BE%9D%E8%B5%96)](https://git.io/typing-svg)
 
-[![Version](https://img.shields.io/badge/Version-v0.4.1-1D5FD0?style=for-the-badge)](#-版本历史)
+[![Version](https://img.shields.io/badge/Version-v0.4.3-1D5FD0?style=for-the-badge)](#-版本历史)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0E7C86?style=for-the-badge)](#-安装)
 [![图表](https://img.shields.io/badge/图表-手写SVG-F59E0B?style=for-the-badge)](#-设计与实现)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](#-许可与致谢)
@@ -47,7 +47,7 @@
 
 前置：已安装 DSH 插件命令（及其要求的 `pnpm`）。
 
-从 GitHub 安装用量洞察（v0.4.1）：
+从 GitHub 安装用量洞察（v0.4.3）：
 
 ```bash
 dsh plugin --profile web add github:Amer-CN/dsh-token-insights
@@ -90,7 +90,7 @@ https://raw.githubusercontent.com/Amer-CN/dsh-plugins/main/plugin-market.json
 - 从任一方向再选一行，都能看到同一组会话和所选模型的用量，每页 50 条。「查看明细」展开输入、输出、缓存读、缓存写和缓存命中率。会话优先显示 DSH 标题，缺失时依次回退到标签、稳定 ID 和「未知会话」。有稳定 ID 时可点名称复制。
 - 「返回」逐级回到上一层。「清除筛选」、切换维度或更改日期范围会回到总榜。刷新发布新快照后，当前榜单从新快照第一页读取。
 - 每次打开面板都会发起一次增量刷新：先显示上次完整快照，并在右下角提示「正在获取最新统计数据… / 当前显示上次结果」，每 1.2 秒查询扫描结果；未变化的会话文件按 revision 复用，变化或需要重新核验的来源才重新解析。成功发布后更新快照并移除提示；失败时保留已有贡献并披露 `partial` / 警告，不把失败说成已获最新完整数据。手动点击顶部**「刷新」**使用同一流程；首次安装尚无结果时显示骨架与扫描进度。页面保持打开且本轮结束后，不持续定时扫描。
-- 页脚显示当前版本（如 `v0.4.1`）。仓库打了新 tag 之后，侧栏图标会出现小圆点、页脚出现「vX.Y.Z 可用」：
+- 页脚显示当前版本（如 `v0.4.3`）。仓库打了新 tag 之后，侧栏图标会出现小圆点、页脚出现「vX.Y.Z 可用」：
   **「复制更新指令」**复制出一句话（「我的 DSH 里装了 dsh-token-insights 插件，帮我把它更新到 vX.Y.Z…」），
   贴给 DSH 里的 AI 让它帮你升即可。本插件不做一键更新。
 
