@@ -21,7 +21,7 @@
 
 > ⚠️ 这是保留旧包名 `zcode-usage-stats` 的兼容桥接版本，不再作为新安装入口；与 DeepSeek / ZCode 无关联。
 >
-> **兼容桥接版本 `0.4.1`**：保留旧版统计、`dsh-usage-stats` 内部 slot、账本/快照、卡册等级与本地数据，并显示迁移提示。新安装请使用 [dsh-token-insights](https://github.com/Amer-CN/dsh-token-insights) 或 `dsh-token-insights@0.4.0`。迁移前在插件管理器中移除旧包，再安装新包；**不要同时启用两个包**，它们共享同一个内部路由和 panel id。
+> **兼容桥接版本 `0.4.2`**：保留旧版统计、`dsh-usage-stats` 内部 slot、账本/快照、卡册等级与本地数据，并显示迁移提示。新安装请使用 [dsh-token-insights](https://github.com/Amer-CN/dsh-token-insights) 或 `dsh-token-insights@0.4.4`。迁移前在插件管理器中移除旧包，再安装新包；**不要同时启用两个包**，它们共享同一个内部路由和 panel id。
 
 ## 📸 界面预览
 
@@ -52,7 +52,7 @@
 新安装请使用新品牌包：
 
 ```bash
-dsh plugin --profile web add dsh-token-insights@0.4.0
+dsh plugin --profile web add dsh-token-insights@0.4.4
 ```
 
 也可以从新仓库安装：
@@ -267,17 +267,18 @@ DSH_COMPAT_REQUIRED=1 npm run test:dsh-compat
 
 Windows / PowerShell 可直接运行 `npm test`、`node tests/drilldown-ui.cjs`、`node tests/usage-core.cjs`、`node tests/persistence-recovery.cjs`、`node tests/canonical-retention.cjs` 和两项产物只读检查。完整验收仍使用 Bash；PATH 中找不到时检查已安装 Git Bash（包括非默认盘符），找不到才记录未执行，不用 Node 子集冒充完整验收。
 
-> **桥接包发布边界**：本工作树只构建并验证旧 npm 包 `zcode-usage-stats@0.4.1`；当前 GitHub 主仓已更名并承载 `dsh-token-insights`。不要从旧桥接树覆盖新仓主分支、发布市场 source commit 或重打新品牌 tag。旧包市场条目保留历史版本，桥接版本通过 npm registry 分发。
+> **桥接包发布边界**：本工作树只构建并验证旧 npm 包 `zcode-usage-stats@0.4.2`；当前 GitHub 主仓已更名并承载 `dsh-token-insights`。不要从旧桥接树覆盖新仓主分支、发布市场 source commit 或重打新品牌 tag。旧包市场条目保留历史版本，桥接版本通过 npm registry 分发。
 
 > 提 PR 请改 `build/` 下的源文件，并在描述里附上 `bash tests/acceptance.sh` 的输出。
 
 ## 📜 版本历史
 
 <details>
-<summary><b>v0.4.1 兼容桥接版</b>· 保留旧包并提示迁移到 dsh-token-insights</summary>
+<summary><b>v0.4.2 兼容桥接版</b>· 保留旧包并提示迁移到 dsh-token-insights</summary>
 
 | 版本 | 内容 |
 |------|------|
+| v0.4.2 | 更正新品牌 npm 安装目标为 `dsh-token-insights@0.4.4`；旧包身份、内部 slot 与原 profile 数据协议不变。 |
 | v0.4.1 | 保留 `zcode-usage-stats` package/Loader id 和 `dsh-usage-stats` 内部 slot、统计 API、账本/快照与卡册状态；日期范围和排序双写旧/新 localStorage key；更新区常驻迁移提示，不自动并装新包。新安装入口为 `dsh-token-insights`。|
 | v0.4.0 | 兼容桥接的代码基线：统计页可靠性、模型下钻与卡册阶段能力。|
 

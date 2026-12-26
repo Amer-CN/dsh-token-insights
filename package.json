@@ -1,6 +1,6 @@
 {
   "name": "zcode-usage-stats",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "旧包兼容桥接版本：保留 zcode-usage-stats 现有统计、账本与收藏数据，并提示迁移到 dsh-token-insights。",
   "type": "module",
   "main": "./lib/index.mjs",
