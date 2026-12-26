@@ -41,6 +41,18 @@
       },
       "versions": [
         {
+          "version": "0.4.4",
+          "publishTimestamp": 1798298885,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Amer-CN/dsh-token-insights.git",
+            "commit": "9fcca65cf7724247789f1e849b7bab687b5ba36a"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.1"
+          }
+        },
+        {
           "version": "0.4.3",
           "publishTimestamp": 1798287820,
           "source": {
