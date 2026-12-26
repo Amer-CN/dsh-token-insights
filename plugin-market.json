@@ -42,11 +42,11 @@
       "versions": [
         {
           "version": "0.4.4",
-          "publishTimestamp": 1798298885,
+          "publishTimestamp": 1798299701,
           "source": {
             "type": "git",
             "url": "https://github.com/Amer-CN/dsh-token-insights.git",
-            "commit": "9fcca65cf7724247789f1e849b7bab687b5ba36a"
+            "commit": "7aaf5eb33f8eabc647bcf320a34b1687c34f5080"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.1"
