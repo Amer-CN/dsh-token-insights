@@ -52,9 +52,10 @@ check('统计主标题和无障碍视图名称采用用量洞察，卡册名保�
   assert.ok(/role: "tablist", "aria-label": "用量洞察视图"/.test(client), '视图无障碍名称应为用量洞察视图');
 });
 
-check('包图标采用已选透明蓝渐变三柱原始字节', () => {
+check('包图标采用已选透明蓝渐变三柱（规范化行尾后字节一致）', () => {
   const icon = fs.readFileSync(path.join(root, 'icon.svg'));
-  assert.equal(createHash('sha256').update(icon).digest('hex'),
+  const normalizedIcon = icon.toString('utf8').replace(/\r\n/g, '\n');
+  assert.equal(createHash('sha256').update(normalizedIcon, 'utf8').digest('hex'),
     '6d15633b6e92910f868966cd5355db498861bedd6599060820ea2d901ab76d97',
     '包图标必须是用户选定的透明图，不是旧的深色方底图');
 });
