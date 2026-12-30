@@ -1,4 +1,4 @@
-/* 卡册等级门槛 adaptive-v1：家族归并、B/d/e、只允许逐级手动升级 */
+/* 卡册等级门槛 adaptive-v2：家族归并、B/d/e、只允许逐级手动升级 */
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const path = require('node:path');
@@ -313,13 +313,15 @@ const { pathToFileURL } = require('node:url');
     assert.equal(m.families[0].models.length, 2);
   });
 
-  check('用量够但天数不够不能升（一次性灌量）', () => {
-    const days = mkDays(6, 100);
+  check('R 门槛小幅下调，六个持续活跃日可升且一次性灌量仍受活跃日限制', () => {
+    assert.equal(TIER_CODES[eligibleIndex(familyMetrics(mkDays(5, 100)).families[0])], 'N');
+    assert.equal(TIER_CODES[eligibleIndex(familyMetrics(mkDays(6, 100)).families[0])], 'R');
+    const days = mkDays(4, 100);
     days.push({ date: '2026-02-01', total: 100000, byModel: [{ model: 'deepseek-v4', total: 100000 }] });
     const ds = familyMetrics(days).families[0];
     assert.ok(ds.equivDays > 150);
-    assert.equal(ds.activeDays, 7);
-    assert.equal(TIER_CODES[eligibleIndex(ds)], 'R');
+    assert.equal(ds.activeDays, 5);
+    assert.equal(TIER_CODES[eligibleIndex(ds)], 'N');
   });
 
   check('天数够但等效天数不够不能升（偶尔用的副模型）', () => {
@@ -329,9 +331,10 @@ const { pathToFileURL } = require('node:url');
     assert.equal(TIER_CODES[eligibleIndex(glm)], 'N');
   });
 
-  check('单模型持续用：90 天到不了 UR，150 天到 UR', () => {
+  check('逐级门槛继续要求持续活跃与等效用量同时达标', () => {
     assert.equal(TIER_CODES[eligibleIndex(familyMetrics(mkDays(90, 100)).families[0])], 'SSR');
-    assert.equal(TIER_CODES[eligibleIndex(familyMetrics(mkDays(150, 100)).families[0])], 'UR');
+    assert.equal(TIER_CODES[eligibleIndex(familyMetrics(mkDays(134, 100)).families[0])], 'SSR');
+    assert.equal(TIER_CODES[eligibleIndex(familyMetrics(mkDays(135, 100)).families[0])], 'UR');
   });
 
   check('升级校验：只允许 +1 且达标', () => {
@@ -359,6 +362,17 @@ const { pathToFileURL } = require('node:url');
     assert.equal(view.cards[0].next.ready, false);
   });
 
+  check('adaptive-v1 已获得等级在 adaptive-v2 下保持不回退', () => {
+    const state = normalizeCardState({ algorithm: 'adaptive-v1', families: {
+      deepseek: { tier: 'SR', history: [{ tier: 'R', at: 1 }, { tier: 'SR', at: 2 }] },
+    } });
+    const view = buildCards(mkDays(3, 100), state);
+    assert.equal(state.algorithm, 'adaptive-v2');
+    assert.equal(view.cards[0].tier, 'SR');
+    assert.equal(view.cards[0].next.tier, 'SSR');
+    assert.equal(view.cards[0].next.ready, false);
+  });
+
   check('Claude 模型共用一张已制作卡面，保留逐级手动升级和其他家族卡背', () => {
     const days = Array.from({ length: 150 }, (_, index) => ({
       date: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
@@ -374,11 +388,11 @@ const { pathToFileURL } = require('node:url');
     assert.deepEqual(view.cards.map((card) => [card.key, card.artwork]), [['claude', true], ['glm', false]]);
     assert.equal(view.cards[0].tier, 'N');
     assert.equal(view.cards[0].total, 12000);
-    assert.deepEqual(view.cards[0].next, { tier: 'R', days: 7, equiv: 5, ready: true });
+    assert.deepEqual(view.cards[0].next, { tier: 'R', days: 6, equiv: 4, ready: true });
     assert.equal(checkUpgrade('N', 'UR', view.cards[0]).reason, 'skip');
     view = buildCards(days, normalizeCardState({ families: { claude: { tier: 'R', history: [] } } }));
     assert.equal(view.cards[0].tier, 'R');
-    assert.deepEqual(view.cards[0].next, { tier: 'SR', days: 15, equiv: 15, ready: true });
+    assert.deepEqual(view.cards[0].next, { tier: 'SR', days: 13, equiv: 12, ready: true });
   });
 
   check('模型家族重分类时保留此前手动获得的最高等级', () => {
@@ -400,7 +414,7 @@ const { pathToFileURL } = require('node:url');
 
   check('状态规整：非法等级 / 键 / 历史丢弃', () => {
     const s = normalizeCardState({ families: { deepseek: { tier: 'PR', history: [{ tier: 'R', at: 1 }, { tier: 'X', at: 2 }] }, '../x': { tier: 'R' } } });
-    assert.equal(s.algorithm, 'adaptive-v1');
+    assert.equal(s.algorithm, 'adaptive-v2');
     assert.deepEqual(Object.keys(s.families), ['deepseek']);
     assert.equal(s.families.deepseek.tier, 'N');
     assert.equal(s.families.deepseek.history.length, 1);

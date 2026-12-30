@@ -112,6 +112,16 @@ if (firstBrandRelease) {
   if (!dryRun) {
     pkg.version = version;
     writeJson("package.json", pkg);
+    if (pkg.name === "dsh-token-insights") {
+      const readmePath = join(ROOT, "README.md");
+      const readme = readFileSync(readmePath, "utf8");
+      const updated = readme
+        .replace(`Version-v${previous}-`, `Version-v${version}-`)
+        .replace(`从 GitHub 安装用量洞察（v${previous}）：`, `从 GitHub 安装用量洞察（v${version}）：`)
+        .replace("如 `v" + previous + "`", "如 `v" + version + "`");
+      writeFileSync(readmePath, updated, "utf8");
+      git("add", "README.md");
+    }
     git("add", "package.json");
     git("commit", "-m", `release: ${pkg.name} v${version}`);
     sha = git("rev-parse", "HEAD");

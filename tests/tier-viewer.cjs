@@ -2,9 +2,9 @@
 const assert = require('node:assert/strict');
 require('./tier-viewer-focus.cjs');
 const { createHarness } = require('./client-harness.cjs');
-const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
+const view = () => ({ algorithm: 'adaptive-v2', base: 100, error: null, cards: [
   { key: 'glm', label: 'GLM', tier: 'SR', artwork: false, total: 1500, activeDays: 15, equivDays: 15,
-    next: { tier: 'SSR', days: 40, equiv: 50, ready: false } },
+    next: { tier: 'SSR', days: 35, equiv: 40, ready: false } },
 ] });
 (async () => {
   const h = createHarness();
@@ -36,6 +36,8 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   assert.equal(h.findByClass('ust-tierview'), null, '关闭查看器');
 
   // 卡片成长轨道里的等级也是入口
+  h.findByClass('ust-card-growth').props.onToggle({ currentTarget: { open: true } });
+  await h.flush();
   const link = h.findByAria('查看 GLM 的 R 卡面');
   assert.ok(link, '成长轨道中已获得的等级可点');
   await h.click('查看 GLM 的 R 卡面');

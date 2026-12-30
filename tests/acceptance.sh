@@ -2,8 +2,7 @@
 # 验收脚本：一条命令跑完所有检查
 cd "$(dirname "$0")/.." || exit 1
 node build/cards/check.cjs || exit $?
-node build/assemble.cjs >/dev/null 2>&1
-node tests/cards-client-sync.cjs || exit $?
+node build/assemble.cjs >/dev/null 2>&1 || exit $?
 pass=0; fail=0
 chk() { if [ "$1" = "0" ]; then echo "  PASS $2"; pass=$((pass+1)); else echo "  FAIL $2"; fail=$((fail+1)); fi }
 
@@ -12,7 +11,7 @@ node --check lib/client.js >/dev/null 2>&1; chk $? "client.js 语法"
 node --check lib/index.mjs >/dev/null 2>&1; chk $? "index.mjs 语法"
 
 echo "=== 2. 部署一致性 ==="
-diff -q build/client.new.js lib/client.js >/dev/null 2>&1; chk $? "工作区源 = 部署文件"
+node tests/cards-client-sync.cjs; chk $? "工作区源 = 部署文件"
 
 echo "=== 3. 几何断言（热力图三档 × 多宽度，含整页宽屏）==="
 for m in daily weekly cumulative; do
@@ -73,7 +72,7 @@ node tests/cards-gate-scheduler.cjs; chk $? "卡面基础门禁 + 独立 React �
 node tests/claude-five-tier.cjs >/dev/null 2>&1; chk $? "Claude 五级定稿 / B 构图 / 素材校验 / 低级留框与 UR 羽化"
 node tests/card-viewport-core.cjs >/dev/null 2>&1; chk $? "卡面投影拒绝无效齐次坐标并保留有效裁切"
 node --test tests/card-runtime-lifecycle.cjs tests/card-material-lifecycle.cjs tests/card-touch-lifecycle.cjs; chk $? "卡面材质销毁 / 迟到结果 / 触摸兼容点击 / 动画生命周期"
-node tests/tier-core.cjs >/dev/null 2>&1; chk $? "等级门槛 adaptive-v1（归并 / B·d·e / 逐级手动 / 只升不降）"
+node tests/tier-core.cjs >/dev/null 2>&1; chk $? "等级门槛 adaptive-v2（归并 / B·d·e / 逐级手动 / 只升不降）"
 node tests/model-family-catalog.cjs; chk $? "模型厂商目录 / 渠道包装 / 同名冲突 / 匿名隔离"
 node tests/cards-host.cjs >/dev/null 2>&1; chk $? "宿主升级接口 / 并发 / 重启持久化 / 素材白名单 / 信任栅栏"
 node tests/cards-ui.cjs >/dev/null 2>&1; chk $? "卡册页签 / 待制作卡面禁止升级 / 空态 / 旧宿主"

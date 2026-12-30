@@ -5,6 +5,11 @@ const path = require('node:path');
 const { createHarness } = require('./client-harness.cjs');
 const endpoint = '/api/usage-stats/cards/model-family';
 const plain = (value) => JSON.parse(JSON.stringify(value));
+const expandMapping = async (harness) => {
+  const panel = harness.findByClass('ust-model-mapping');
+  panel.props.onToggle({ currentTarget: { open: true } });
+  await harness.flush();
+};
 (async () => {
   const core = await import(pathToFileURL(path.join(__dirname, '../lib/tier-core.mjs')).href);
   const days = [{ date: '2026-12-01', total: 250, byModel: [
@@ -32,10 +37,13 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
   };
   await h.mount(); await h.click('卡册');
   assert.ok(h.findByClass('ust-model-mapping'), 'manual attribution panel exists');
+  assert.equal(h.nodesOfClass('ust-mapping-row').length, 0, 'collapsed attribution controls are deferred until the panel opens');
   assert.ok(h.nodeList.indexOf(h.findByClass('ust-album-grid')) < h.nodeList.indexOf(h.findByClass('ust-model-mapping')),
     'the model attribution controls stay after the album cards so cards lead the first viewport');
   assert.ok(h.nodeList.indexOf(h.findByClass('ust-model-mapping')) < h.nodeList.indexOf(h.findByClass('ust-album-rules')),
     'manual attribution remains discoverable before the explanatory rules');
+  await expandMapping(h);
+  assert.equal(h.nodesOfClass('ust-mapping-row').length, 2, 'first expansion builds only the currently filtered model rows');
   assert.ok(h.text().includes('匿名模型不自动推断'));
   assert.equal(h.findByAria('为 hungerg 选择厂商').props.value, '', 'nothing is preselected or inferred');
   assert.equal(h.findByAria('保存 hungerg 的归属').props.disabled, true);
@@ -94,7 +102,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
       cards: currentCards.cards.map((card) => card.key === 'step' ? { ...card, tier: 'N' } : card) } } };
     return undefined;
   });
-  await staleHarness.mount(); await staleHarness.click('卡册');
+  await staleHarness.mount(); await staleHarness.click('卡册'); await expandMapping(staleHarness);
   const staleSelect = staleHarness.findByAria('为 hungerg 选择厂商');
   staleSelect.props.onChange({ target: { value: 'step' } }); await staleHarness.flush();
   await staleHarness.click('保存 hungerg 的归属');

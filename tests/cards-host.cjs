@@ -76,7 +76,7 @@ async function call(routes, url, method = 'GET', input, contentType = 'applicati
   assert.equal(gpt.artwork, true, 'the local GPT card art is ready instead of using the unfinished card back');
   assert.equal(gpt.tier, 'N', 'historical usage does not automatically upgrade the newly completed artwork');
   assert.equal(gpt.eligible, 'UR');
-  assert.deepEqual(gpt.next, { tier: 'R', days: 7, equiv: 5, ready: true });
+  assert.deepEqual(gpt.next, { tier: 'R', days: 6, equiv: 4, ready: true });
   const kimiCards = summary.cards.cards.filter((card) => card.key === 'kimi');
   assert.equal(kimiCards.length, 1, 'Kimi and Moonshot share one card');
   const [kimi] = kimiCards;
@@ -87,7 +87,7 @@ async function call(routes, url, method = 'GET', input, contentType = 'applicati
   assert.equal(kimi.artwork, true, 'Kimi can use its existing usage to earn tiers');
   assert.equal(kimi.tier, 'N', 'existing usage does not auto-upgrade newly available artwork');
   assert.equal(kimi.eligible, 'UR');
-  assert.deepEqual(kimi.next, { tier: 'R', days: 7, equiv: 5, ready: true });
+  assert.deepEqual(kimi.next, { tier: 'R', days: 6, equiv: 4, ready: true });
   const url = '/api/usage-stats/cards/upgrade';
   assert.equal((await call(routes, url)).statusCode, 405);
   assert.equal((await call(routes, url, 'POST', {}, 'text/plain')).statusCode, 415);

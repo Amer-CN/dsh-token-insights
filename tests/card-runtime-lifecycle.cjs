@@ -18,9 +18,17 @@ function mountBoundary() {
     };
   }
   const queries = [];
-  let adds = 0, removes = 0, probe;
+  let adds = 0, removes = 0, windowAdds = 0, windowRemoves = 0, probe;
+  const windowListeners = new Map();
   const ownerWindow = {
     CSS: {}, devicePixelRatio: 1,
+    addEventListener(type, callback) {
+      const key = type + ':' + callback;
+      if (!windowListeners.has(key)) { windowAdds++; windowListeners.set(key, callback); }
+    },
+    removeEventListener(type, callback) {
+      if (windowListeners.delete(type + ':' + callback)) windowRemoves++;
+    },
     matchMedia(query) {
       const callbacks = new Map();
       const media = {
@@ -50,12 +58,14 @@ function mountBoundary() {
   const context = vm.createContext({ capture(value) { probe = value; } });
   vm.runInContext(runtimeSource.replace('  // __CARD_SOURCES__', `
   window.ModelCard = { materialOf: () => ({ serial: 'test', brand: 'test', nickname: 'test' }) };
-  capture({ local: matchMedia, throughWindow: (query) => window.matchMedia(query) });
+  capture({ local: matchMedia, throughWindow: (query) => window.matchMedia(query),
+    subscribe: (type, callback) => window.addEventListener(type, callback, { passive: true }),
+    unsubscribe: (type, callback) => window.removeEventListener(type, callback) });
 `), context, { filename: 'build/cards/runtime.js' });
   const card = context.mountCollectibleCard(host, { family: 'gpt', tier: 'N', usage: '1万' });
   return { card, probe, queries, ownerWindow,
     active: () => queries.reduce((sum, query) => sum + query.active, 0),
-    counts: () => ({ adds, removes }), host };
+    windowCounts: () => ({ adds: windowAdds, removes: windowRemoves }), counts: () => ({ adds, removes }), host };
 }
 
 for (const path of ['local', 'throughWindow']) {
@@ -118,6 +128,18 @@ test('local and window subscriptions in one mount are both cleaned', () => {
   for (const query of boundary.queries) query.emit();
   assert.equal(callbacks, 0);
   assert.deepEqual(boundary.counts(), { adds: 2, removes: 2 });
+});
+
+test('active-card listeners can be removed before their runtime is destroyed', () => {
+  const boundary = mountBoundary();
+  const callback = () => {};
+  boundary.probe.subscribe('scroll', callback);
+  boundary.probe.subscribe('scroll', callback);
+  assert.deepEqual(boundary.windowCounts(), { adds: 1, removes: 0 }, 'duplicate callbacks share one native subscription');
+  boundary.probe.unsubscribe('scroll', callback);
+  assert.deepEqual(boundary.windowCounts(), { adds: 1, removes: 1 }, 'close removes the active-card listener immediately');
+  boundary.card.destroy();
+  assert.deepEqual(boundary.windowCounts(), { adds: 1, removes: 1 }, 'unmount does not remove it twice');
 });
 
 test('destroy disposes only this mount materials and remains idempotent', () => {

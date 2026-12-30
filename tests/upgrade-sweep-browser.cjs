@@ -124,7 +124,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await ev('document.querySelector("#ust-tab-album").click()');
       await until(`document.querySelector('.ust-card-tier')?.textContent===${JSON.stringify(replay || historyOnly ? to : from)}`, 'fixture card tier');
       await ev('document.fonts.ready');
-      await until('[...document.querySelectorAll(".ust-card-runtime")].every(root=>root.dataset.reflect==="ready")', 'card materials ready');
+      await until('[...document.querySelectorAll(".ust-card-runtime")].every(root=>root.dataset.reflect==="ready" && root.querySelector(".card-size")?.dataset.viewportRule==="card-boundary" && root.querySelector(".card-size")?.dataset.rasterMode==="worker")', 'card material, crop, and background raster ready');
       if (replay || historyOnly) {
         await ev('document.querySelector(".ust-card-tier").click()');
         await until('Boolean(document.querySelector(".ust-tierview-replay"))', 'history viewer');
@@ -156,7 +156,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const tiers = ['N', 'R', 'SR', 'SSR', 'UR'];
       for (const tier of tiers.slice(0, tiers.indexOf(config.to) + 1)) {
         await ev(`[...document.querySelectorAll('.ust-tierview button')].find(node=>node.textContent===${JSON.stringify(tier)}).click()`);
-        await until(`document.querySelector('.ust-tierview .card-size')?.dataset.displayTier===${JSON.stringify(tier)} && document.querySelector('.ust-tierview .ust-card-runtime')?.dataset.reflect==='ready'`, label + ' material ' + tier);
+        await until(`document.querySelector('.ust-tierview .card-size')?.dataset.displayTier===${JSON.stringify(tier)} && document.querySelector('.ust-tierview .ust-card-runtime')?.dataset.reflect==='ready' && document.querySelector('.ust-tierview .card-size')?.dataset.viewportRule==='card-boundary' && document.querySelector('.ust-tierview .card-size')?.dataset.rasterMode==='worker' && !document.querySelector('.ust-tierview-panel').getAnimations().some(animation=>animation.playState==='running')`, label + ' crop, material, and raster ' + tier);
         const state = await historyState();
         record.tiers.push(state);
         check(state.visible && state.width > 100 && state.height > 140 && !state.flying, label + ' actually displays ' + tier, state);
@@ -170,7 +170,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       check(passive.passive && passive.visible && !point.focused && !await ev('Boolean(document.querySelector(".ust-tierview .is-popover"))'), label + ' shows a passive card without nesting take-out', { point, passive });
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft' });
       const previous = tiers[tiers.indexOf(config.to) - 1];
-      await until(`document.querySelector('.ust-tierview .card-size')?.dataset.displayTier===${JSON.stringify(previous)} && document.querySelector('.ust-tierview .ust-card-runtime')?.dataset.reflect==='ready'`, label + ' keyboard history tier');
+      await until(`document.querySelector('.ust-tierview .card-size')?.dataset.displayTier===${JSON.stringify(previous)} && document.querySelector('.ust-tierview .ust-card-runtime')?.dataset.reflect==='ready' && document.querySelector('.ust-tierview .card-size')?.dataset.viewportRule==='card-boundary'`, label + ' keyboard history tier');
       const keyboard = await historyState();
       check(keyboard.visible && keyboard.width > 100, label + ' keyboard tier stays visible', keyboard);
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });

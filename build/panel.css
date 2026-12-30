@@ -345,10 +345,18 @@ button.ust-sess-label:hover { color: var(--accent); text-decoration: underline; 
   .ust-mapping-target select { font-size: 16px; }
 }
 .ust-album-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 28px; align-items: start; }
-.ust-album-item { min-width: 0; }
+.ust-album-grid.is-virtual { display: block; position: relative; }
+.ust-album-grid.is-scrolling .card-size:not(.is-popover) :is(.ur-foil, .energy-motes, .gemini-stitch-motion path, .gemini-light-motes i) { animation-play-state: paused !important; }
+.ust-album-row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 28px; align-items: start; }
+.ust-album-item { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 570px; }
+.ust-album-row > .ust-album-item { content-visibility: visible; contain-intrinsic-size: none; }
+.ust-album-item:has(.is-popover), .ust-album-item.is-flying { content-visibility: visible; contain-intrinsic-size: none; }
 .ust-album-item:has(.is-popover) { position: relative; z-index: 70; }
 .ust-card-display { position: relative; min-width: 0; }
 .ust-card-face { min-width: 0; }
+.ust-card-face[data-preview]:empty { padding: 12px 12px 16px; }
+.ust-card-face[data-preview]:empty::before { content: attr(data-preview); display: grid; place-items: center; width: 100%; max-width: 320px; aspect-ratio: 340/476; margin: auto; border-radius: 13px; background: linear-gradient(145deg, var(--accent-soft), var(--well)); color: var(--muted); font-size: 16px; font-weight: 600; }
+.ust-card-runtime .character-art[data-raster-pending="true"] > img { visibility: hidden; }
 .ust-card-display .ust-card-runtime .surface-study.archive-stage { padding: 12px 12px 16px; }
 .ust-card-display .ust-card-runtime .archive-stage .card-size { max-width: 320px; }
 /* zoom 生成路径（archive-spine-v5.css）让浏览器以真实像素尺寸栅格卡面内容，小卡不再模糊。
@@ -503,6 +511,7 @@ body[data-ds-dark-theme] .ust-card-back[data-tier="UR"] { --tier: #F08CBF; }
 }
 @media (max-width: 1040px) {
 	.ust-album-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; }
+	.ust-album-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; }
 }
 @media (max-width: 860px) {
 	.ust-page { padding: 14px 24px 20px; }
@@ -558,6 +567,7 @@ body[data-ds-dark-theme] .ust-card-back[data-tier="UR"] { --tier: #F08CBF; }
 	.ust-album-toolbar { margin-bottom: 4px; font-size: 10px; }
 	.ust-album-counts { gap: 12px; }
 	.ust-album-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+	.ust-album-row { grid-template-columns: minmax(0, 1fr); gap: 32px; }
 	.ust-card-info { padding: 8px 10px 0; }
 	.ust-card-identity h3 { font-size: 15px; }
 	.ust-card-usage { font-size: 17px; }

@@ -29,9 +29,9 @@ function buildPreviewFixture() {
     summary: { totalTokens, peakDayTokens: Math.max(...days.map((day) => day.total)), longestSessionMs: 5 * 3600000 + 26 * 60000, currentStreak: 8, longestStreak: 24 },
     topModel: { name: names[0] },
     cards: { revision: 0, base: 276000000, cards: [
-      { key: 'deepseek', label: 'DeepSeek', artwork: true, tier: 'SR', total: totals[0].total, activeDays: 62, equivDays: 51.8, next: { tier: 'SSR', days: 40, equiv: 50, ready: true } },
-      { key: 'glm', label: 'GLM', artwork: false, tier: 'R', total: totals[1].total, activeDays: 23, equivDays: 13.6, next: { tier: 'SR', days: 15, equiv: 15, ready: false } },
-      { key: 'muse', label: 'muse', artwork: false, tier: 'N', total: totals[2].total, activeDays: 23, equivDays: 11.1, next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+      { key: 'deepseek', label: 'DeepSeek', artwork: true, tier: 'SR', total: totals[0].total, activeDays: 62, equivDays: 51.8, next: { tier: 'SSR', days: 35, equiv: 40, ready: true } },
+      { key: 'glm', label: 'GLM', artwork: false, tier: 'R', total: totals[1].total, activeDays: 23, equivDays: 13.6, next: { tier: 'SR', days: 13, equiv: 12, ready: false } },
+      { key: 'muse', label: 'muse', artwork: false, tier: 'N', total: totals[2].total, activeDays: 23, equivDays: 11.1, next: { tier: 'R', days: 6, equiv: 4, ready: true } },
     ] } };
 }
 

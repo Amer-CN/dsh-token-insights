@@ -84,8 +84,12 @@
 
 - **宿主侧 `lib/index.mjs`**：新增纯函数模块 `lib/tier-core.mjs`（家族归并、B、d、e、等级、只升不降合并），供 `/api/usage-stats` 响应附带 `cards` 字段；新增白名单静态路由 `/api/usage-stats/card-assets/<name>`，只读插件目录 `assets/cards/` 下的固定文件（立绘 PNG、SVG、字体）。`package.json` 的 `files` 加入 `assets/cards`。
 - **前端 `build/body.js` + `panel.css`**：页签切换；卡册网格（每家族一格：卡面或「待制作」卡背、等级、进度）；点击取出放大沿用定版交互。定版卡面代码现在是多文件、加载即扫描 DOM 的脚本，需要整理成一个 `mountCard(root, options)` 入口后内联进客户端，并按家族绑定遮罩（skill 已记录的多模型限制）。
-- **性能**：卡册只让活动卡交互，离屏暂停；不在统计页签加载卡面资源。
+- **性能**：统计页签不加载卡面资源；卡册内的成品卡靠近视口时才挂载交互，离屏暂停；成长进度与模型归属控件在首次展开时创建。
 - **测试**：`tests/tier-core.cjs`（门槛、边界、只升不降、改名归并）；扩展 `tests/acceptance.sh` 覆盖页签与卡册结构；`node tests/host-scan.cjs` 两个运行时都过。
+
+## 阈值微调（2026-12-28，adaptive-v2）
+
+保留 B/d/e 的计算方式、1% 活跃日定义、正式卡面门槛和逐级手动升级。现行阈值调整为 R 6 活跃日 / 4 等效日、SR 13 / 12、SSR 35 / 40、UR 80 / 135。与 adaptive-v1 相比，各级仅降低约一到两成；已保存的卡级继续作为下限，不会因门槛版本变化而回退。
 
 ## 不做
 

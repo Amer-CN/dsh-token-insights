@@ -54,7 +54,7 @@ const activeSort = h => {
 
   storage.setItem('zcode-usage-stats:album-sort:v1', 'name');
   storage.setItem('dsh-token-insights:album-sort:v1', 'tier');
-  const cardsForSort = { algorithm: 'adaptive-v1', base: 100, error: null, cards: [
+  const cardsForSort = { algorithm: 'adaptive-v2', base: 100, error: null, cards: [
     { key: 'beta', label: 'Beta', tier: 'R', artwork: false, total: 900, activeDays: 1, equivDays: 1, next: null },
     { key: 'alpha', label: 'Alpha', tier: 'N', artwork: false, total: 10, activeDays: 1, equivDays: .1, next: null },
   ] };

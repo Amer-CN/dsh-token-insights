@@ -6,6 +6,35 @@
 (() => {
   'use strict';
   const {mountCard,depthOf,writeLight,installMaterials}=window.ModelCard;
+  const cardTemplates=mountCollectibleCard.cardTemplates??=new Map();
+  const motionCache=mountCollectibleCard.motionCache??=new Map();
+  const templateKey=root=>{
+    const material=window.ModelCard.materialOf(root.dataset.model);
+    const model=material.art?root.dataset.model:'plain';
+    return JSON.stringify([model,root.dataset.displayTier,root.dataset.finish||'',root.dataset.gptFinish||'',root.dataset.gptHierarchy||'']);
+  };
+  function restoreTemplate(root,template){
+    const identity=new Set(['data-card-unit','data-model','data-display-tier']);
+    for(const attribute of [...root.attributes])if(!template.hasAttribute(attribute.name)&&!identity.has(attribute.name))root.removeAttribute(attribute.name);
+    for(const attribute of [...template.attributes])if(!identity.has(attribute.name))root.setAttribute(attribute.name,attribute.value);
+    root.className=template.className;
+    root.style.cssText=template.style.cssText;
+    root.replaceChildren(...[...template.childNodes].map(node=>node.cloneNode(true)));
+    const image=root.querySelector('.character-plane>.character-art>img');
+    const art=image?.parentElement;
+    const canvas=art?.querySelector('canvas.character-render');
+    image?.classList.remove('character-source');
+    if(art)delete art.dataset.rasterReady;
+    if(canvas){canvas.width=0;canvas.height=0;}
+    delete root.dataset.rasterPixels;
+    delete root.dataset.rasterMode;
+    delete root.dataset.rasterFailure;
+    window.CardRaster.attach(root);
+    const boundary=root.dataset.displayTier==='UR'
+      ?root.dataset.model==='claude'?window.CardViewport.CLAUDE_UR_HEM:window.CardViewport.OPEN_TOP
+      :window.CardViewport.roundedBox(10,10,330,466,9);
+    window.CardViewport.attach(root,boundary);
+  }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const PERSPECTIVE=850;
   const REST=`perspective(${PERSPECTIVE}px) rotateX(0deg) rotateY(0deg) scale3d(1,1,1)`;
@@ -16,6 +45,9 @@
   const REST_DELAY=250;
   // A 0→1 spring sampled per frame as a CSS linear() easing, with its settle time.
   function springEasing(opts,soft=0){
+    const key=`${opts.stiffness}:${opts.damping}:${soft}`;
+    const cached=motionCache.get(key);
+    if(cached)return cached;
     let x=0,v=0,mass=soft?0:1;const values=[0];
     while(values.length<600){
       mass=Math.min(1,mass+(soft?1/(soft*60):0));
@@ -24,13 +56,25 @@
     }
     values[values.length-1]=1;
     const duration=Math.round((values.length-1)*1000/60);
-    if(!CSS.supports('transition-timing-function','linear(0,1)'))return{duration:Math.min(duration,900),easing:'cubic-bezier(.2,.8,.2,1)'};
-    return{duration,easing:`linear(${values.map(value=>+value.toFixed(4)).join(',')})`};
+    const result=!CSS.supports('transition-timing-function','linear(0,1)')
+      ?{duration:Math.min(duration,900),easing:'cubic-bezier(.2,.8,.2,1)'}
+      :{duration,easing:`linear(${values.map(value=>+value.toFixed(4)).join(',')})`};
+    motionCache.set(key,result);
+    return result;
   }
   // Svelte `soft: true` ramps the mass in over 0.5s for the retreat.
   const presentMotion=springEasing(POPOVER),retreatMotion=springEasing(POPOVER,.35);
   const units=[...document.querySelectorAll('[data-card-unit]')].map((root,index)=>{
-    mountCard(root,index===0);
+    const key=templateKey(root),template=cardTemplates.get(key);
+    if(template){
+      cardTemplates.delete(key);
+      cardTemplates.set(key,template);
+      restoreTemplate(root,template);
+    }else{
+      mountCard(root,index===0);
+      if(cardTemplates.size>=24)cardTemplates.delete(cardTemplates.keys().next().value);
+      cardTemplates.set(key,root.cloneNode(true));
+    }
     const q=selector=>root.querySelector(selector);
     const unit={root,card:q('.card-controller'),scene:q('.scene'),presenter:q('.card-presenter'),
       rotation:q('.card-popover-rotation'),scale:q('.card-scale'),surface:root.parentElement,
@@ -61,7 +105,7 @@
   // fades to effectively none at both ends, so the settled card keeps only its
   // own perspective(850px). Dense frames make the curve independent of how the
   // engine interpolates perspective().
-  const flipFrames=Array.from({length:17},(_,i)=>{
+  const flipFrames=mountCollectibleCard.flipFrames??=Array.from({length:17},(_,i)=>{
     const p=i/16,strength=Math.sin(Math.PI*p)/1400+1e-5;
     return{offset:p,transform:`perspective(${(1/strength).toFixed(1)}px) rotateY(${360*p}deg)`};
   });
@@ -101,6 +145,7 @@
     syncRaster(unit);
   }
   function aim(unit,x,y,opts=INTERACT,soft=0){
+    unit.pointer=null;
     const s=unit.spring;
     if(opts!==SNAP)clearTimeout(unit.restTimer);
     s.tx=clamp(x);s.ty=clamp(y);s.opts=opts;
@@ -114,11 +159,18 @@
   // Svelte's integrator (v += accel; x += v per frame), sub-stepped so the feel
   // does not change with the display refresh rate.
   function stepSprings(now){
-    springFrame=null;
     const frames=Math.min(6,Math.max(0,(now-lastTick)*60/1000));lastTick=now;
     springing.forEach(unit=>{
       const s=unit.spring;
       if(!unit.card.vanillaTilt||!allowed(unit)){springing.delete(unit);return;}
+      // Coalesce high-rate mouse/pen input. Read the current bounds once,
+      // before changing any light or transform properties for this frame.
+      if(unit.pointer){
+        const {x,y}=unit.pointer;
+        unit.pointer=null;
+        const rect=unit.card.getBoundingClientRect();
+        if(rect.width&&rect.height)aim(unit,(x-rect.left)/rect.width,(y-rect.top)/rect.height);
+      }
       for(let left=frames;left>0;left-=1){
         const step=Math.min(1,left);
         s.mass=Math.min(1,s.mass+s.recovery*step);
@@ -132,10 +184,11 @@
       if(settled&&s.tx===.5&&s.ty===.5)suspend(unit);
     });
     window.CardViewport.flush();
-    if(springing.size)springFrame=requestAnimationFrame(stepSprings);
+    springFrame=springing.size?requestAnimationFrame(stepSprings):null;
   }
   function setPose(unit,x,y){if(allowed(unit))aim(unit,x,y);}
   function centerSpring(unit){
+    unit.pointer=null;
     stopSprings(unit);clearTimeout(unit.restTimer);
     Object.assign(unit.spring,{x:.5,y:.5,tx:.5,ty:.5,vx:0,vy:0,bearing:.5,targetBearing:.5,vb:0,mass:1,recovery:0});unit.pose={x:.5,y:.5};
   }
@@ -167,6 +220,10 @@
   function rest(unit,animate=true,delay=REST_DELAY){
     if(!unit)return;
     clearTimeout(unit.restTimer);
+    if(!unit.card.vanillaTilt&&!unit.opened&&!unit.closing){
+      syncRestProjection(unit,true);
+      return;
+    }
     if(animate&&allowed(unit)&&unit.card.vanillaTilt){unit.restTimer=setTimeout(()=>aim(unit,.5,.5,SNAP,.5),delay);return;}
     centerSpring(unit);
     if(unit.card.vanillaTilt&&allowed(unit))applyPose(unit,.5,.5);
@@ -263,6 +320,8 @@
   function close(unit=active,immediate=false){
     if(!unit?.opened)return;
     if(unit.closing){if(immediate)settleClose(unit);return;}
+    window.removeEventListener('scroll',onScroll);
+    window.removeEventListener('resize',onResize);
     clearTimeout(centerTimer);releaseDrag();
     unit.closing=true;unit.root.classList.add('is-closing');activeState();
     if(immediate||reduced.matches||!unit.present){stopSprings(unit);settleClose(unit);return;}
@@ -282,6 +341,8 @@
     releaseDrag();
     if(hovered&&hovered!==unit)rest(hovered,false);
     active=unit;hovered=unit;unit.opened=true;unit.closing=false;
+    window.addEventListener('scroll',onScroll,{passive:true});
+    window.addEventListener('resize',onResize,{passive:true});
     // Leaving face-on rest rebuilds the 3D layer tree and re-rasters the motion
     // canvas; let that land before the turn's first frame instead of inside it.
     const wasResting=unit.root.classList.contains('is-resting-projection');
@@ -324,11 +385,11 @@
     unit.card.focus({preventScroll:true});unit.card.dispatchEvent(new Event('cardGeometryChange'));
   }
   function toggle(unit){if(active===unit){if(!unit.closing)close(unit);}else if(!active)open(unit);}
-  function resizeUnit(unit){
+  function resizeUnit(unit,width){
     // Layout width ignores hover/tilt transforms, so every scale shares one basis.
-    const layoutWidth=unit.root.offsetWidth||340;
+    const layoutWidth=Math.round(width)||unit.root.offsetWidth||340;
     const ratio=layoutWidth/340;
-    const changed=Math.abs(Number(unit.root.dataset.baseScale||1)-ratio)>.001;
+    if(Number(unit.root.dataset.baseScale)===ratio)return;
     unit.scale.style.setProperty('--card-scale',String(ratio));
     unit.root.dataset.baseScale=String(ratio);
     unit.card.vanillaTilt?.updateElementPosition();
@@ -348,11 +409,13 @@
         }
       }
     }
-    if(!changed)return;
     unit.card.dispatchEvent(new Event('cardGeometryChange'));
   }
-  const resize=new ResizeObserver(()=>{
-    units.forEach(resizeUnit);
+  const resize=new ResizeObserver(entries=>{
+    for(const entry of entries){
+      const unit=units.find(item=>item.root===entry.target);
+      if(unit&&entry.contentRect?.width!==0)resizeUnit(unit,entry.contentRect?.width);
+    }
     if(active)center(active,false);
   });
   const visibility=new IntersectionObserver(entries=>{
@@ -360,17 +423,18 @@
       const unit=units.find(item=>item.root===entry.target);if(!unit)return;
       unit.inView=entry.isIntersecting;
       unit.root.classList.toggle('is-offscreen',!unit.inView&&active!==unit);
-      if(!unit.inView&&active!==unit){if(drag?.unit===unit)releaseDrag();destroyTilt(unit);suspend(unit);}
+      if(!unit.inView&&active!==unit){if(drag?.unit===unit)releaseDrag();if(unit.card.vanillaTilt)destroyTilt(unit);}
     });
   });
   function onScroll(){
-    if(scrollFrame!==null)return;
+    if(!active||active.closing||scrollFrame!==null)return;
     scrollFrame=requestAnimationFrame(()=>{
       scrollFrame=null;
       if(!active||active.closing)return;
       clearTimeout(centerTimer);centerTimer=setTimeout(()=>center(active),300);
     });
   }
+  function onResize(){if(active&&!active.closing)center(active,false);}
   function syncMotion(){
     stopSprings();releaseDrag();
     document.body.dataset.reducedMotion=String(reduced.matches);
@@ -391,8 +455,10 @@
   }
   units.forEach(unit=>{
     const {card,surface}=unit;
-    resizeUnit(unit);resize.observe(unit.root);visibility.observe(unit.root);
-    surface.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch'&&(!active||active===unit))chooseHover(unit);});
+    if(unit.root.isConnected)resizeUnit(unit);
+    resize.observe(unit.root);visibility.observe(unit.root);
+    // Scrolling beneath a stationary pointer fires pointerenter/leave. Only
+    // actual movement over the artwork should initialize a tilt controller.
     surface.addEventListener('pointerleave',()=>{if(drag?.unit===unit)return;if(hovered===unit&&!unit.opened){hovered=null;rest(unit);}});
     // Mouse and pen tilt by hover only; dragging is touch-only (no hover there).
     surface.addEventListener('pointerdown',event=>{
@@ -414,7 +480,11 @@
       }else if(event.pointerType!=='touch'&&(!active||active===unit)&&unit.live&&card.contains(event.target)){
         // Only a pointer over the card itself steers it, never the stage around it.
         if(!card.vanillaTilt)chooseHover(unit);
-        const rect=card.getBoundingClientRect();setPose(unit,(event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
+        if(!allowed(unit))return;
+        clearTimeout(unit.restTimer);
+        unit.pointer={x:event.clientX,y:event.clientY};
+        springing.add(unit);
+        if(springFrame===null){lastTick=performance.now();springFrame=requestAnimationFrame(stepSprings);}
       }
     });
     card.addEventListener('pointerleave',event=>{if(event.pointerType!=='touch'&&drag?.unit!==unit)rest(unit);});
@@ -442,8 +512,6 @@
     });
     writeLight(unit.root,.5,.5);
   });
-  window.addEventListener('scroll',onScroll,{passive:true});
-  window.addEventListener('resize',()=>{if(active)center(active,false);},{passive:true});
   window.addEventListener('blur',()=>{releaseDrag();stopSprings();close(active,true);units.forEach(unit=>rest(unit,false));});
   document.addEventListener('visibilitychange',syncMotion);reduced.addEventListener('change',syncMotion);
   document.body.dataset.depthMode='depth';document.body.dataset.depthStrength='1.2';document.body.dataset.autoRunning='false';

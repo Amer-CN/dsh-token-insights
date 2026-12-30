@@ -21,6 +21,12 @@ function makeFixture(name) {
     fs.copyFileSync(path.join(root, 'scripts', file), path.join(directory, 'scripts', file));
   }
   fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name, version: '0.4.0', engines: { dsh: '>=0.2.1-rc.1' } }) + '\n');
+  fs.writeFileSync(path.join(directory, 'README.md'), [
+    '[![Version](https://img.shields.io/badge/Version-v0.4.0-1D5FD0)](#history)',
+    '从 GitHub 安装用量洞察（v0.4.0）：',
+    '页脚显示当前版本（如 `v0.4.0`）。',
+    '历史记录 v0.4.0 和 v0.4.01',
+  ].join('\n') + '\n');
   fs.writeFileSync(path.join(directory, 'plugin-market.json'), '{"plugins":[]}\n');
   fs.writeFileSync(path.join(directory, 'locale', 'zh.json'), '{"meta":{"title":"用量洞察","description":"本地用量"}}\n');
   fs.writeFileSync(path.join(directory, 'locale', 'en.json'), '{"meta":{"title":"Token Insights","description":"Local usage"}}\n');
@@ -88,6 +94,29 @@ try {
   assert.equal(run('git', ['status', '--porcelain'], releaseDirectory), '', 'local release commits and tags form a clean candidate');
 } finally {
   fs.rmSync(releaseDirectory, { recursive: true, force: true });
+}
+
+const versionBumpDirectory = makeFixture('dsh-token-insights');
+try {
+  initFixture(versionBumpDirectory, 'dsh-token-insights-v0.4.0');
+  const readmePath = path.join(versionBumpDirectory, 'README.md');
+  const original = fs.readFileSync(readmePath, 'utf8');
+  const preview = dryRun(versionBumpDirectory, '0.4.1');
+  assert.equal(preview.status, 0, preview.output);
+  assert.equal(fs.readFileSync(readmePath, 'utf8'), original, 'dry-run preserves the current README');
+  const result = spawnSync(process.execPath, [path.join(versionBumpDirectory, 'scripts', 'release.mjs'), '0.4.1', '--skip-tests'], {
+    cwd: versionBumpDirectory, encoding: 'utf8', windowsHide: true,
+  });
+  const output = `${result.stdout || ''}${result.stderr || ''}`;
+  assert.equal(result.status, 0, `version bump updates a clean new-brand release; ${output}`);
+  const readme = fs.readFileSync(readmePath, 'utf8');
+  assert.match(readme, /Version-v0\.4\.1/, 'the release version badge follows package.json');
+  assert.match(readme, /从 GitHub 安装用量洞察（v0\.4\.1）：/, 'the install instructions follow package.json');
+  assert.match(readme, /如 `v0\.4\.1`/, 'the displayed version example follows package.json');
+  assert.ok(readme.includes('历史记录 v0.4.0 和 v0.4.01'), 'historical entries and version prefixes stay intact');
+  assert.equal(run('git', ['status', '--porcelain'], versionBumpDirectory), '', 'version bump leaves a clean release tree');
+} finally {
+  fs.rmSync(versionBumpDirectory, { recursive: true, force: true });
 }
 
 console.log('release-plan: PASS (dry-run non-mutation + full local first release, shared market entries preserved)');

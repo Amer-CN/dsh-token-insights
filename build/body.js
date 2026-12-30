@@ -9,6 +9,7 @@ window.__ModuleLoader__.load({
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		const react = require("react");
+		const memo = typeof react.memo === "function" ? react.memo : (Component) => Component;
 		const element = react.createElement;
 
 		const inject = ["slots"];
@@ -279,6 +280,12 @@ window.__ModuleLoader__.load({
 		const IconShield = () => icon(["M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3z", "M8.5 12l2.5 2.5 4.5-5"]);
 		const IconArrowUpRight = () => icon(["M7 17L17 7", "M7 7h10v10"]);
 		const CARD_TIERS = ["N", "R", "SR", "SSR", "UR"];
+		const CARD_TIER_THRESHOLDS = [
+			{ code: "R", days: 6, equiv: 4 },
+			{ code: "SR", days: 13, equiv: 12 },
+			{ code: "SSR", days: 35, equiv: 40 },
+			{ code: "UR", days: 80, equiv: 135 },
+		];
 
 		// ---------- 版本信息（宿主 /api/usage-stats/version，6 小时缓存） ----------
 		// 侧栏图标和面板页脚共用一次请求：模块级缓存 + 同一个 in-flight promise。
@@ -1363,18 +1370,149 @@ window.__ModuleLoader__.load({
 		}
 
 		// __CARD_RUNTIME__
-		function CollectibleFace({ card }) {
+		// Drain reserved card faces one per frame after their album stops scrolling.
+		const collectibleMountQueue = new Map();
+		let collectibleMountFrame = null;
+		function hasRunnableCollectibleMount() {
+			for (const grid of collectibleMountQueue.values()) if (!grid?.classList.contains("is-scrolling")) return true;
+			return false;
+		}
+		function scheduleCollectibleMountFrame() {
+			if (collectibleMountFrame === null && hasRunnableCollectibleMount()) collectibleMountFrame = requestAnimationFrame(flushCollectibleMount);
+		}
+		function flushCollectibleMount() {
+			collectibleMountFrame = null;
+			for (const [job, grid] of collectibleMountQueue) {
+				if (grid?.classList.contains("is-scrolling")) continue;
+				collectibleMountQueue.delete(job);
+				job();
+				break;
+			}
+			scheduleCollectibleMountFrame();
+		}
+		function resumeCollectibleMounts() { scheduleCollectibleMountFrame(); }
+		function scheduleCollectibleMount(run, grid) {
+			if (typeof requestAnimationFrame !== "function") { run(); return () => {}; }
+			collectibleMountQueue.set(run, grid);
+			scheduleCollectibleMountFrame();
+			return () => {
+				if (collectibleMountQueue.delete(run) && collectibleMountFrame !== null && !hasRunnableCollectibleMount()) {
+					cancelAnimationFrame(collectibleMountFrame);
+					collectibleMountFrame = null;
+				}
+			};
+		}
+		const collectibleVisibilityManagers = new WeakMap();
+		function observeCollectibleFace(face, setNearViewport) {
+			const grid = face.closest?.(".ust-album-grid");
+			const pane = grid?.closest(".ust-page");
+			if (!pane || typeof IntersectionObserver !== "function") {
+				setNearViewport(true);
+				return undefined;
+			}
+			let manager = collectibleVisibilityManagers.get(pane);
+			if (!manager) {
+				const records = new Map();
+				let loading, releasing, idle = null;
+				const warm = (record) => {
+					if (!record || record.near) return;
+					record.near = true;
+					record.outside = false;
+					loading.unobserve(record.item);
+					releasing.observe(record.item);
+					record.setNearViewport(true);
+				};
+				const release = (record) => {
+					record.timer = null;
+					if (records.get(record.item) !== record || !record.near || !record.outside) return;
+					if (record.face.matches(":focus-within") || record.item.querySelector(".is-popover") || record.item.closest(".is-flying, .ust-flight")) {
+						record.timer = setTimeout(() => release(record), 500);
+						return;
+					}
+					record.near = false;
+					record.outside = false;
+					releasing.unobserve(record.item);
+					loading.observe(record.item);
+					record.setNearViewport(false);
+				};
+				loading = new IntersectionObserver((entries) => {
+					for (const entry of entries) if (entry.isIntersecting) warm(records.get(entry.target));
+					// Queue nearby cards first, then use idle time for the final row of short albums.
+					if (idle === null && Number(grid.dataset.totalItems) <= 6 && typeof requestIdleCallback === "function") {
+						idle = requestIdleCallback(() => {
+							if (!grid.classList.contains("is-scrolling")) records.forEach(warm);
+						});
+					}
+				}, { root: pane, rootMargin: "720px 0px" });
+				releasing = new IntersectionObserver((entries) => {
+					entries.forEach((entry) => {
+						const record = records.get(entry.target);
+						if (!record || !record.near) return;
+						// Small albums can retain all five finished faces after first use.
+						// Avoid rebuilding their entire layer trees on a reverse scroll.
+						if (records.size <= 5 && !grid.classList.contains("is-virtual")) return;
+						record.outside = !entry.isIntersecting;
+						clearTimeout(record.timer);
+						record.timer = record.outside ? setTimeout(() => release(record), 160) : null;
+					});
+				}, { root: pane, rootMargin: "900px 0px" });
+				manager = { observe(node, update) {
+					// Observe the article because content-visibility can give a skipped child a zero-height rect.
+					const item = node.closest?.(".ust-album-item") || node;
+					const record = { face: node, item, setNearViewport: update, near: false, outside: false, timer: null };
+					records.set(item, record);
+					loading.observe(item);
+					return () => {
+						if (records.get(item) !== record) return;
+						clearTimeout(record.timer);
+						records.delete(item);
+						loading.unobserve(item);
+						releasing.unobserve(item);
+						if (!records.size) {
+							if (idle !== null) cancelIdleCallback(idle);
+							loading.disconnect();
+							releasing.disconnect();
+							collectibleVisibilityManagers.delete(pane);
+						}
+					};
+				} };
+				collectibleVisibilityManagers.set(pane, manager);
+			}
+			return manager.observe(face, setNearViewport);
+		}
+		function CollectibleFace({ card, reserveSlot = false }) {
 			const ref = react.useRef(null);
 			const instance = react.useRef(null);
-			react.useEffect(() => {
-				if (!ref.current) return;
-				instance.current = mountCollectibleCard(ref.current, { family: card.key, tier: card.tier, usage: fmtTokens(card.total) });
-				return () => { instance.current.destroy(); instance.current = null; };
-			}, [card.key, card.tier]);
-			react.useEffect(() => {
+			const latestCard = react.useRef(card);
+			react.useLayoutEffect(() => {
+				latestCard.current = card;
 				instance.current?.update({ family: card.key, tier: card.tier, usage: fmtTokens(card.total) });
-			}, [card.total, card.tier]);
-			return element("div", { className: "ust-card-face", ref });
+			}, [card]);
+			react.useLayoutEffect(() => {
+				const node = ref.current;
+				if (!node) return undefined;
+				let cancelQueued;
+				const release = () => {
+					cancelQueued?.();
+					instance.current?.destroy();
+					instance.current = null;
+					if (reserveSlot) node.setAttribute("aria-hidden", "true");
+				};
+				const mount = () => {
+					const current = latestCard.current;
+					instance.current = mountCollectibleCard(ref.current, { family: current.key, tier: current.tier, usage: fmtTokens(current.total) });
+					if (reserveSlot) node.removeAttribute("aria-hidden");
+				};
+				// History and upgrade faces must be present when their animations start.
+				if (!reserveSlot) { mount(); return release; }
+				node.setAttribute("aria-hidden", "true");
+				const stop = observeCollectibleFace(node, (near) => {
+					if (near) cancelQueued = scheduleCollectibleMount(mount, node.closest(".ust-album-grid"));
+					else release();
+				});
+				return () => { stop?.(); release(); };
+			}, [reserveSlot, card.key, card.tier]);
+			return element("div", { className: "ust-card-face", ref, "data-preview": reserveSlot ? card.label + " · " + card.tier : undefined });
 		}
 		// 未制作卡面的家族显示「未揭晓卡背」：家族首字封印 + 随等级变色的边框，不套用任何模型的品牌视觉
 		function CardBack({ card, tier, serial }) {
@@ -1386,8 +1524,8 @@ window.__ModuleLoader__.load({
 				element("span", { className: "ust-card-back-state" }, "卡面待制作"),
 				element("small", null, "用量持续积累；卡面完成且达标后可升级"));
 		}
-		function CardVisual({ card, tier, serial }) {
-			return card.artwork ? element(CollectibleFace, { card: tier === card.tier ? card : { ...card, tier } }) : element(CardBack, { card, tier, serial });
+		function CardVisual({ card, tier, serial, reserveSlot = false }) {
+			return card.artwork ? element(CollectibleFace, { card: tier === card.tier ? card : { ...card, tier }, reserveSlot }) : element(CardBack, { card, tier, serial });
 		}
 		// 升级过渡：卡从网格飞到屏幕中央 → 蓄力 → 加速转身、侧面朝前时换成新等级 → 扫光落印 → 飞回原位。
 		// 保存请求与动画同时开始；转身前必须拿到保存结果，失败就抖一下、原样飞回。点击或 Esc / Enter / 空格跳过。
@@ -1603,6 +1741,7 @@ window.__ModuleLoader__.load({
 					element("strong", null, card.label + "  " + from + " → " + to)));
 		}
 		function ModelFamilyMapping({ value, onChange, disabled, lock, onBusy }) {
+			const [mappingLoaded, setMappingLoaded] = react.useState(false);
 			const [query, setQuery] = react.useState("");
 			const [showAll, setShowAll] = react.useState(false);
 			const [drafts, setDrafts] = react.useState(() => new Map());
@@ -1616,10 +1755,10 @@ window.__ModuleLoader__.load({
 			const mapping = value?.mapping;
 			const models = mapping?.models || [];
 			const families = mapping?.families || [];
-			const unresolved = models.filter((row) => !row.automatic.known && !row.manual).length;
+			const unresolved = react.useMemo(() => models.filter((row) => !row.automatic.known && !row.manual).length, [models]);
 			const needle = query.trim().toLowerCase();
-			const filtered = models.filter((row) => (showAll || row.manual || !row.automatic.known)
-				&& (!needle || row.model.toLowerCase().includes(needle)));
+			const filtered = react.useMemo(() => mappingLoaded ? models.filter((row) => (showAll || row.manual || !row.automatic.known)
+				&& (!needle || row.model.toLowerCase().includes(needle))) : [], [mappingLoaded, models, showAll, needle]);
 			const pick = (model, family) => setDrafts((previous) => new Map(previous).set(model, family));
 			const save = async (row, family) => {
 				if (disabled || saving || lock.current) return;
@@ -1656,10 +1795,12 @@ window.__ModuleLoader__.load({
 					if (!controller.signal.aborted) { request.current = null; setSaving(null); onBusy(false); }
 				}
 			};
-			return element("details", { className: "ust-model-mapping" },
+			return element("details", { className: "ust-model-mapping", onToggle: (event) => {
+				if (event.currentTarget.open) setMappingLoaded(true);
+			} },
 				element("summary", null, "模型归属", element("span", null, unresolved ? unresolved + " 个待归属" : "逐项指定厂商")),
 				!mapping ? element("p", { className: "ust-mapping-note" }, "请重启 DSH 宿主以加载模型归属功能。") :
-				element("div", { className: "ust-mapping-body" },
+				!mappingLoaded ? null : element("div", { className: "ust-mapping-body" },
 					element("p", { className: "ust-mapping-note" }, "匿名模型不自动推断。请选择厂商后保存；只影响当前完整模型名的卡册归属，其他相似名称仍需单独指定。"),
 					element("div", { className: "ust-mapping-toolbar" },
 						element("label", { className: "ust-mapping-search" }, element("span", null, "搜索模型名称"),
@@ -1708,12 +1849,145 @@ window.__ModuleLoader__.load({
 			else arr.sort((a, b) => (a.label || "").localeCompare(b.label || "", "zh-CN"));
 			return arr;
 		}
+		function CardGrowth({ card, onView, expanded, onExpanded }) {
+			const [contentReady, setContentReady] = react.useState(expanded);
+			const tierIndex = CARD_TIERS.indexOf(card.tier);
+			return element("details", { className: "ust-card-growth", open: expanded, onToggle: (event) => {
+				const next = event.currentTarget.open;
+				if (next) setContentReady(true);
+				onExpanded(card.key, next);
+			} },
+				element("summary", null, "成长进度", element("span", null, card.activeDays + " / " + card.next.days + " 活跃日")),
+				contentReady ? element("ol", { className: "ust-tier-track", "aria-label": "等级历程" }, CARD_TIERS.map((tier, i) => element("li", {
+					key: tier, className: i < tierIndex ? "is-earned" : i === tierIndex ? "is-current" : "",
+					"aria-current": i === tierIndex ? "step" : undefined,
+				}, i <= tierIndex
+					? element("button", { type: "button", className: "ust-tier-link", onClick: () => onView(card, tier), "aria-label": "查看 " + card.label + " 的 " + tier + " 卡面" }, tier)
+					: element("span", null, tier)))) : null,
+				contentReady ? element("label", null,
+					element("span", { className: "ust-progress-caption" }, element("span", null, "活跃天数"), element("span", null, element("strong", null, card.activeDays), " / " + card.next.days + " 天")),
+					element("progress", { max: card.next.days, value: Math.min(card.activeDays, card.next.days), "aria-label": "活跃天数" })) : null,
+				contentReady ? element("label", null,
+					element("span", { className: "ust-progress-caption" }, element("span", null, "等效天数"), element("span", null, element("strong", null, card.equivDays.toFixed(1)), " / " + card.next.equiv + " 天")),
+					element("progress", { max: card.next.equiv, value: Math.min(card.equivDays, card.next.equiv), "aria-label": "等效天数" })) : null);
+		}
+		const MemoizedModelFamilyMapping = memo(ModelFamilyMapping);
+		const MemoizedCardVisual = memo(CardVisual);
+		const MemoizedCardGrowth = memo(CardGrowth);
+		const AlbumItem = memo(function AlbumItem({ card, position, count, serial, busy, flying, expanded,
+			hasError, setFocusedCardKey, openViewer, upgrade, updateGrowthExpanded }) {
+			const canUpgrade = card.artwork === true && card.next?.ready;
+			return element("article", {
+				className: "ust-album-item" + (canUpgrade ? " is-ready" : "") + (flying ? " is-flying" : ""),
+				"data-card-key": card.key, "aria-label": card.label + " 收藏卡",
+				"aria-posinset": position, "aria-setsize": count,
+				onFocusCapture: setFocusedCardKey ? () => setFocusedCardKey(card.key) : undefined,
+				onBlurCapture: setFocusedCardKey ? (event) => {
+					if (!event.currentTarget.contains(event.relatedTarget)) setFocusedCardKey((current) => current === card.key ? null : current);
+				} : undefined,
+			},
+				element("div", { className: "ust-card-display" }, element(MemoizedCardVisual, { card, tier: card.tier, serial, reserveSlot: true })),
+				element("div", { className: "ust-card-info" },
+					element("div", { className: "ust-card-caption" },
+						element("div", { className: "ust-card-identity" }, element("h3", null, card.label),
+							element("button", { type: "button", className: "ust-card-tier", title: "查看历史等级卡面", "aria-label": "查看 " + card.label + " 历史卡面，当前 " + card.tier, onClick: () => openViewer(card, card.tier) }, card.tier)),
+						element("span", { className: "ust-card-usage", title: "累计 Token 用量" }, fmtTokens(card.total), element("small", null, " Token"))),
+					card.next ? element("div", { className: "ust-card-progress" },
+						element("div", { className: "ust-card-action-row" },
+							element("span", { className: "ust-card-readiness" }, card.artwork !== true ? "卡面待制作" : card.next.ready ? "已达成升级条件" : "下一等级 " + card.next.tier),
+							element("button", { type: "button", className: "ust-btn" + (canUpgrade ? " ust-btn--primary" : ""),
+								disabled: !!busy || !canUpgrade || hasError, onClick: (e) => upgrade(card, e.currentTarget, serial) },
+								busy === card.key ? "保存中…" : card.artwork !== true ? "暂不可升级" : card.next.ready ? "升级至 " + card.next.tier : "尚未达标",
+								canUpgrade && busy !== card.key ? element(IconArrowUpRight) : null)),
+						element(MemoizedCardGrowth, { card, onView: openViewer, expanded, onExpanded: updateGrowthExpanded }))
+					: element("div", { className: "ust-card-max" }, element(IconShield), element("strong", null, "UR · 已达到最高等级"))));
+		}, (previous, next) => {
+			const oldCard = previous.card, nextCard = next.card;
+			const oldStep = oldCard.next, nextStep = nextCard.next;
+			const sameCard = oldCard === nextCard || oldCard.key === nextCard.key
+				&& oldCard.label === nextCard.label && oldCard.tier === nextCard.tier && oldCard.artwork === nextCard.artwork
+				&& Object.is(oldCard.total, nextCard.total) && Object.is(oldCard.activeDays, nextCard.activeDays)
+				&& Object.is(oldCard.equivDays, nextCard.equivDays)
+				&& oldStep?.tier === nextStep?.tier && Object.is(oldStep?.days, nextStep?.days)
+				&& Object.is(oldStep?.equiv, nextStep?.equiv) && oldStep?.ready === nextStep?.ready;
+			return sameCard && previous.position === next.position && previous.count === next.count && previous.serial === next.serial
+				&& Boolean(previous.busy) === Boolean(next.busy)
+				&& (previous.busy === oldCard.key) === (next.busy === nextCard.key)
+				&& previous.flying === next.flying && previous.expanded === next.expanded && previous.hasError === next.hasError
+				&& previous.setFocusedCardKey === next.setFocusedCardKey && previous.openViewer === next.openViewer
+				&& previous.upgrade === next.upgrade && previous.updateGrowthExpanded === next.updateGrowthExpanded;
+		});
+		const ALBUM_ROW_ESTIMATE = 570;
+		const ALBUM_ROW_GAP = 32;
+		const ALBUM_FOCUSABLE_SELECTOR = "a[href], button:not([disabled]), summary, input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+		// A Fenwick tree stores measured row heights plus gaps. Both a single resize
+		// and a jump to an arbitrary scroll offset touch only O(log rows) entries.
+		function createAlbumRowLayout(rowCount, estimatedHeight, gap) {
+			const count = Math.max(0, Math.trunc(rowCount));
+			const stride = estimatedHeight + gap;
+			const heights = new Float64Array(count);
+			heights.fill(estimatedHeight);
+			const tree = new Float64Array(count + 1);
+			for (let index = 1; index <= count; index += 1) tree[index] = stride * (index & -index);
+			const topOf = (rowIndex) => {
+				let total = 0;
+				for (let index = Math.min(count, Math.max(0, rowIndex)); index > 0; index -= index & -index) total += tree[index];
+				return total;
+			};
+			return {
+				count,
+				heightAt(rowIndex) { return heights[rowIndex] ?? estimatedHeight; },
+				topOf,
+				totalHeight() { return count ? topOf(count) - gap : 0; },
+				updateHeight(rowIndex, nextHeight) {
+					if (rowIndex < 0 || rowIndex >= count) return 0;
+					const delta = nextHeight - heights[rowIndex];
+					if (!delta) return 0;
+					heights[rowIndex] = nextHeight;
+					for (let index = rowIndex + 1; index <= count; index += index & -index) tree[index] += delta;
+					return delta;
+				},
+				firstIntersecting(offset) {
+					if (!count) return 0;
+					let index = 0, total = 0, step = 1;
+					while (step * 2 <= count) step *= 2;
+					for (; step > 0; step = Math.floor(step / 2)) {
+						const next = index + step;
+						if (next <= count && total + tree[next] <= offset) {
+							index = next;
+							total += tree[next];
+						}
+					}
+					const rowIndex = Math.min(index, count - 1);
+					return offset > topOf(rowIndex) + heights[rowIndex] ? Math.min(rowIndex + 1, count - 1) : rowIndex;
+				},
+			};
+		}
+		function AlbumVirtualRow({ rowIndex, top, observeRow, children }) {
+			const ref = react.useRef(null);
+			react.useEffect(() => {
+				const node = ref.current;
+				if (!node) return undefined;
+				return observeRow(node, rowIndex);
+			}, [rowIndex, observeRow]);
+			return element("div", { ref, className: "ust-album-row", style: { top: top + "px" } }, children);
+		}
 		function CardAlbum({ value, onChange }) {
 			const [flight, setFlight] = react.useState(null);
 			const [viewing, setViewing] = react.useState(null);
 			const [busy, setBusy] = react.useState(null);
 			const [message, setMessage] = react.useState("");
 			const [failed, setFailed] = react.useState(false);
+			const [focusedCardKey, setFocusedCardKey] = react.useState(null);
+			const [expandedGrowthKeys, setExpandedGrowthKeys] = react.useState(() => new Set());
+			const [gridViewport, setGridViewport] = react.useState(() => ({
+				scrollTop: 0, height: 800, gridTop: 0,
+				columns: typeof window === "undefined" || window.innerWidth > 1040 ? 3 : window.innerWidth > 560 ? 2 : 1,
+			}));
+			const gridViewportRef = react.useRef(gridViewport);
+			const resizeAnchor = react.useRef(null);
+			const [, setGridLayoutVersion] = react.useState(0);
+			const gridRef = react.useRef(null);
 			const [sortBy, setSortBy] = react.useState(() => {
 				const v = readCompatibleStorage([LEGACY_ALBUM_SORT_KEY, ALBUM_SORT_KEY], (raw) =>
 					ALBUM_SORT_OPTIONS.some((o) => o.id === raw) ? raw : null);
@@ -1723,11 +1997,160 @@ window.__ModuleLoader__.load({
 			const request = react.useRef(null);
 			const flightDone = react.useRef(() => {});
 			react.useEffect(() => () => request.current?.abort(), []);
+			const canVirtualize = (value?.cards?.length || 0) > 24 && typeof ResizeObserver === "function" && typeof document !== "undefined" && !!document.documentElement;
+			const cards = value?.cards || [];
+			const sortedCards = react.useMemo(() => sortCards(cards, sortBy), [cards, sortBy]);
+			const gridLayout = react.useMemo(() => createAlbumRowLayout(
+				canVirtualize ? Math.ceil(sortedCards.length / gridViewport.columns) : 0,
+				ALBUM_ROW_ESTIMATE, ALBUM_ROW_GAP,
+			), [canVirtualize, gridViewport.columns, sortedCards]);
+			const measureGridRow = react.useCallback((rowIndex, observedHeight) => {
+				const grid = gridRef.current;
+				const page = grid?.closest(".ust-page");
+				if (!page || observedHeight <= 0) return;
+				const previous = gridLayout.heightAt(rowIndex);
+				const next = Math.max(1, Math.ceil(observedHeight));
+				if (Math.abs(previous - next) < 1) return;
+				const rowTop = gridLayout.topOf(rowIndex);
+				if (gridViewportRef.current.gridTop + rowTop + previous <= page.scrollTop) {
+					const scrollTop = Math.max(0, page.scrollTop + next - previous);
+					page.scrollTop = scrollTop;
+					const nextViewport = { ...gridViewportRef.current, scrollTop };
+					gridViewportRef.current = nextViewport;
+					setGridViewport(nextViewport);
+				}
+				gridLayout.updateHeight(rowIndex, next);
+				setGridLayoutVersion((version) => version + 1);
+			}, [gridLayout]);
+			const rowIndicesByElement = react.useRef(new Map());
+			// One observer follows the small set of mounted virtual rows.
+			const rowResizeObserver = react.useRef(null);
+			const observeGridRow = react.useCallback((node, rowIndex) => {
+				rowIndicesByElement.current.set(node, rowIndex);
+				rowResizeObserver.current?.observe(node);
+				return () => {
+					rowIndicesByElement.current.delete(node);
+					rowResizeObserver.current?.unobserve(node);
+				};
+			}, []);
+			react.useLayoutEffect(() => {
+				if (!canVirtualize || typeof ResizeObserver !== "function") return undefined;
+				const observer = new ResizeObserver((entries) => {
+					for (const entry of entries) {
+						const rowIndex = rowIndicesByElement.current.get(entry.target);
+						const height = entry.contentRect?.height;
+						if (rowIndex !== undefined && Number.isFinite(height)) measureGridRow(rowIndex, height);
+					}
+				});
+				rowResizeObserver.current = observer;
+				// A new sort or snapshot can keep rows mounted at the same height.
+				// Observe them again to seed the replacement layout with their measurements.
+				for (const node of rowIndicesByElement.current.keys()) observer.observe(node);
+				return () => {
+					observer.disconnect();
+					if (rowResizeObserver.current === observer) rowResizeObserver.current = null;
+				};
+			}, [canVirtualize, measureGridRow]);
+			react.useLayoutEffect(() => {
+				const grid = gridRef.current;
+				const page = grid?.closest?.(".ust-page");
+				if (!grid || !page) return undefined;
+				let resumeEffects = null;
+				let lastScrollAt = 0;
+				const resumeScrolling = () => {
+					const remaining = 140 - (performance.now() - lastScrollAt);
+					if (remaining > 0) {
+						resumeEffects = setTimeout(resumeScrolling, remaining);
+						return;
+					}
+					resumeEffects = null;
+					grid.classList.remove("is-scrolling");
+					resumeCollectibleMounts();
+				};
+				const onScroll = () => {
+					const scrollTop = canVirtualize ? page.scrollTop : null;
+					lastScrollAt = performance.now();
+					if (resumeEffects === null) {
+						grid.classList.add("is-scrolling");
+						resumeEffects = setTimeout(resumeScrolling, 140);
+					}
+					if (!canVirtualize) return;
+					const previous = gridViewportRef.current;
+					if (Math.abs(previous.scrollTop - scrollTop) < previous.height) return;
+					const next = { ...previous, scrollTop };
+					gridViewportRef.current = next;
+					setGridViewport(next);
+				};
+				page.addEventListener("scroll", onScroll, { passive: true });
+				const stopScroll = () => {
+					page.removeEventListener("scroll", onScroll);
+					clearTimeout(resumeEffects);
+					grid.classList.remove("is-scrolling");
+					resumeCollectibleMounts();
+				};
+				if (!canVirtualize) return stopScroll;
+				// Restore the same card after the new grid height has been committed.
+				if (resizeAnchor.current !== null) {
+					page.scrollTop = resizeAnchor.current;
+					resizeAnchor.current = null;
+				}
+				let frame = null;
+				const syncGeometry = () => {
+					const gridRect = grid.getBoundingClientRect();
+					const pageRect = page.getBoundingClientRect();
+					const previous = gridViewportRef.current;
+					const next = {
+						scrollTop: page.scrollTop, height: page.clientHeight,
+						gridTop: gridRect.top - pageRect.top + page.scrollTop,
+						columns: window.innerWidth > 1040 ? 3 : window.innerWidth > 560 ? 2 : 1,
+					};
+					const offset = next.scrollTop - previous.gridTop;
+					if (next.columns !== previous.columns && offset > 0) {
+						const row = gridLayout.firstIntersecting(offset);
+						const nextRow = Math.floor(row * previous.columns / next.columns);
+						next.scrollTop = next.gridTop + nextRow * (ALBUM_ROW_ESTIMATE + ALBUM_ROW_GAP) + offset - gridLayout.topOf(row);
+						resizeAnchor.current = next.scrollTop;
+					}
+					if (Math.abs(previous.scrollTop - next.scrollTop) < next.height
+						&& previous.height === next.height && Math.abs(previous.gridTop - next.gridTop) < 1
+						&& previous.columns === next.columns) return;
+					gridViewportRef.current = next;
+					setGridViewport(next);
+				};
+				const scheduleGeometry = () => {
+					if (frame !== null) return;
+					frame = requestAnimationFrame(() => { frame = null; syncGeometry(); });
+				};
+				window.addEventListener("resize", scheduleGeometry, { passive: true });
+				const observer = new ResizeObserver(scheduleGeometry);
+				observer.observe(page);
+				if (grid.parentElement) observer.observe(grid.parentElement);
+				syncGeometry();
+				return () => {
+					if (frame !== null) cancelAnimationFrame(frame);
+					observer.disconnect();
+					stopScroll();
+					window.removeEventListener("resize", scheduleGeometry);
+				};
+			}, [canVirtualize, gridLayout]);
+			const updateGrowthExpanded = react.useCallback((key, expanded) => setExpandedGrowthKeys((previous) => {
+				if (previous.has(key) === expanded) return previous;
+				const next = new Set(previous);
+				if (expanded) next.add(key); else next.delete(key);
+				return next;
+			}), []);
+			const setMappingBusy = react.useCallback((saving) => setBusy(saving ? "mapping" : null), []);
 			const changeSort = (id) => {
 				setSortBy(id);
 				writeCompatibleStorage([LEGACY_ALBUM_SORT_KEY, ALBUM_SORT_KEY], id);
+				const page = gridRef.current?.closest?.(".ust-page");
+				if (!page || !canVirtualize) return;
+				page.scrollTop = 0;
+				const next = { ...gridViewportRef.current, scrollTop: 0 };
+				gridViewportRef.current = next;
+				setGridViewport(next);
 			};
-			const save = async (card, controller) => {
+			const save = react.useCallback(async (card, controller) => {
 				try {
 					const response = await fetch("/api/usage-stats/cards/upgrade", {
 						method: "POST", credentials: "same-origin", signal: controller.signal,
@@ -1741,8 +2164,8 @@ window.__ModuleLoader__.load({
 				} catch (error) {
 					return error.name === "AbortError" ? { aborted: true } : { ok: false, message: "升级未完成，请刷新后重试" };
 				}
-			};
-			const upgrade = (card, button) => {
+			}, [onChange]);
+			const upgrade = react.useCallback((card, button, serial) => {
 				if (lock.current || card.artwork !== true || !card.next?.ready) return;
 				lock.current = true;
 				setBusy(card.key); setMessage(""); setFailed(false);
@@ -1757,25 +2180,96 @@ window.__ModuleLoader__.load({
 				flightDone.current = finish;
 				const source = flightAllowed() && button && typeof button.closest === "function" ? button.closest(".ust-album-item")?.querySelector(".ust-card-display") : null;
 				if (source && typeof source.animate === "function") {
-					setFlight({ id: Date.now(), card, from: card.tier, to: card.next.tier, rect: source.getBoundingClientRect(), source, serial: cards.indexOf(card) + 1, result });
+					setFlight({ id: Date.now(), card, from: card.tier, to: card.next.tier, rect: source.getBoundingClientRect(), source, serial, result });
 					result.then((outcome) => { if (outcome.aborted) lock.current = false; });
 				} else result.then(finish);
-			};
+			}, [save]);
 			// 重播：不发请求、不改等级，只把卡从查看器里取出来演一遍再放回
 			const replay = (card, from, to, host) => {
 				const source = host && host.classList && host.classList.contains("ust-card-display") ? host : host && host.querySelector ? host.querySelector(".ust-card-display") : null;
 				if (!source || typeof source.animate !== "function" || flight || !flightAllowed()) return;
-				setFlight({ id: Date.now(), card, from, to, rect: source.getBoundingClientRect(), source, serial: cards.indexOf(card) + 1, result: Promise.resolve({ ok: true }), replay: true });
+				setFlight({ id: Date.now(), card, from, to, rect: source.getBoundingClientRect(), source, serial: cardSerialByKey.get(card.key), result: Promise.resolve({ ok: true }), replay: true });
 			};
-			const openViewer = (card, tier) => { setViewing({ card, tier }); };
+			const openViewer = react.useCallback((card, tier) => { setViewing({ card, tier }); }, []);
 			const shiftViewer = (delta) => setViewing((v) => {
 				if (!v) return v;
 				const max = CARD_TIERS.indexOf(v.card.tier), next = Math.max(0, Math.min(max, CARD_TIERS.indexOf(v.tier) + delta));
 				return { ...v, tier: CARD_TIERS[next] };
 			});
-			const cards = value?.cards || [];
-			const readyCount = cards.filter((card) => card.artwork === true && card.next?.ready).length;
-			const sortedCards = sortCards(cards, sortBy);
+			const tierThresholds = Array.isArray(value?.thresholds) && value.thresholds.length > 1
+				? value.thresholds.filter((threshold) => threshold.code !== "N")
+				: CARD_TIER_THRESHOLDS;
+			const readyCount = react.useMemo(() => cards.filter((card) => card.artwork === true && card.next?.ready).length, [cards]);
+			const { cardSerialByKey, cardPositionByKey } = react.useMemo(() => {
+				const serials = new Map();
+				for (let index = 0; index < cards.length; index += 1) {
+					if (!serials.has(cards[index].key)) serials.set(cards[index].key, index + 1);
+				}
+				const positions = new Map();
+				for (let index = 0; index < sortedCards.length; index += 1) positions.set(sortedCards[index].key, index + 1);
+				return { cardSerialByKey: serials, cardPositionByKey: positions };
+			}, [cards, sortedCards]);
+			const gridHeight = gridLayout.totalHeight();
+			let renderedRows = [];
+			if (canVirtualize) {
+				const columns = gridViewport.columns;
+				const relativeScrollTop = gridViewport.scrollTop - gridViewport.gridTop;
+				// Advance by a page at a time, keeping half a page ready beyond
+				// that boundary in either direction for quick scroll reversals.
+				const overscan = gridViewport.height * 1.5;
+				const rangeStart = relativeScrollTop - overscan;
+				const rangeEnd = relativeScrollTop + gridViewport.height + overscan;
+				const visibleRows = new Set();
+				for (let rowIndex = gridLayout.firstIntersecting(rangeStart); rowIndex < gridLayout.count; rowIndex += 1) {
+					if (gridLayout.topOf(rowIndex) > rangeEnd) break;
+					visibleRows.add(rowIndex);
+				}
+				// Expanded details keep state by card key and can remount on return.
+				for (const key of [focusedCardKey, flight?.card.key]) {
+					const position = cardPositionByKey.get(key);
+					if (position) visibleRows.add(Math.floor((position - 1) / columns));
+				}
+				renderedRows = [...visibleRows].sort((a, b) => a - b).map((rowIndex) => {
+					const start = rowIndex * columns;
+					return { key: columns + ":" + rowIndex, rowIndex, top: gridLayout.topOf(rowIndex), cards: sortedCards.slice(start, start + columns) };
+				});
+			}
+			const renderCard = (card) => {
+				return element(AlbumItem, {
+					key: card.key, card, position: cardPositionByKey.get(card.key), count: sortedCards.length,
+					serial: cardSerialByKey.get(card.key), busy, hasError: !!value.error,
+					flying: !!flight && !flight.replay && flight.card.key === card.key,
+					expanded: expandedGrowthKeys.has(card.key), setFocusedCardKey: canVirtualize ? setFocusedCardKey : null,
+					openViewer, upgrade, updateGrowthExpanded,
+				});
+			};
+			const moveVirtualFocus = (event) => {
+				if (event.key !== "Tab") return;
+				const grid = gridRef.current;
+				const article = event.target?.closest?.(".ust-album-item");
+				if (!grid || !article || !grid.contains(article)) return;
+				const currentPosition = cardPositionByKey.get(article.dataset.cardKey);
+				if (!currentPosition) return;
+				const currentFocusables = [...article.querySelectorAll(ALBUM_FOCUSABLE_SELECTOR)].filter((item) => item.getClientRects().length);
+				const activeIndex = currentFocusables.indexOf(document.activeElement);
+				const movingBackward = event.shiftKey;
+				if (activeIndex < 0 || (movingBackward ? activeIndex > 0 : activeIndex < currentFocusables.length - 1)) return;
+				const targetPosition = currentPosition + (movingBackward ? -1 : 1);
+				const targetCard = sortedCards[targetPosition - 1];
+				if (!targetCard || [...grid.querySelectorAll(".ust-album-item")].some((item) => item.dataset.cardKey === targetCard.key)) return;
+				const rowIndex = Math.floor((targetPosition - 1) / gridViewport.columns);
+				const page = grid.closest(".ust-page");
+				if (rowIndex >= gridLayout.count || !page) return;
+				event.preventDefault();
+				setFocusedCardKey(targetCard.key);
+				page.scrollTop = Math.max(0, gridViewportRef.current.gridTop + gridLayout.topOf(rowIndex));
+				requestAnimationFrame(() => {
+					const targetArticle = [...grid.querySelectorAll(".ust-album-item")].find((item) => item.dataset.cardKey === targetCard.key);
+					const targetFocusables = [...(targetArticle?.querySelectorAll(ALBUM_FOCUSABLE_SELECTOR) || [])].filter((item) => item.getClientRects().length);
+					const target = movingBackward ? targetFocusables[targetFocusables.length - 1] : targetFocusables[0];
+					target?.focus({ preventScroll: true });
+				});
+			};
 			return element("section", { className: "ust-album", id: "ust-album", role: "tabpanel", "aria-labelledby": "ust-tab-album" },
 				element("div", { className: "ust-album-toolbar" },
 					element("span", { className: "ust-album-counts" }, cards.length + " 个模型家族",
@@ -1793,50 +2287,22 @@ window.__ModuleLoader__.load({
 				value && !cards.length ? element("div", { className: "ust-album-empty" },
 					element(IconAlbum), element("h3", null, "你的收藏，从第一次使用开始"),
 					element("p", null, "开始使用模型后，第一张 N 卡就会出现在这里。")) : null,
-				element("div", { className: "ust-album-grid" }, sortedCards.map((card) => {
-					const tierIndex = CARD_TIERS.indexOf(card.tier);
-					const tierTrack = element("ol", { className: "ust-tier-track", "aria-label": "等级历程" }, CARD_TIERS.map((tier, i) => element("li", {
-						key: tier, className: i < tierIndex ? "is-earned" : i === tierIndex ? "is-current" : "",
-						"aria-current": i === tierIndex ? "step" : undefined,
-					}, i <= tierIndex
-						? element("button", { type: "button", className: "ust-tier-link", onClick: () => openViewer(card, tier), "aria-label": "查看 " + card.label + " 的 " + tier + " 卡面" }, tier)
-						: element("span", null, tier))));
-					const canUpgrade = card.artwork === true && card.next?.ready;
-					return element("article", { className: "ust-album-item" + (canUpgrade ? " is-ready" : "") + (flight && !flight.replay && flight.card.key === card.key ? " is-flying" : ""), key: card.key, "aria-label": card.label + " 收藏卡" },
-						element("div", { className: "ust-card-display" },
-							element(CardVisual, { card, tier: card.tier, serial: cards.indexOf(card) + 1 })),
-						element("div", { className: "ust-card-info" },
-							element("div", { className: "ust-card-caption" },
-								element("div", { className: "ust-card-identity" }, element("h3", null, card.label),
-									element("button", { type: "button", className: "ust-card-tier", title: "查看历史等级卡面", "aria-label": "查看 " + card.label + " 历史卡面，当前 " + card.tier, onClick: () => openViewer(card, card.tier) }, card.tier)),
-								element("span", { className: "ust-card-usage", title: "累计 Token 用量" }, fmtTokens(card.total), element("small", null, " Token"))),
-							card.next ? element("div", { className: "ust-card-progress" },
-								element("div", { className: "ust-card-action-row" },
-									element("span", { className: "ust-card-readiness" }, card.artwork !== true ? "卡面待制作" : card.next.ready ? "已达成升级条件" : "下一等级 " + card.next.tier),
-									element("button", { type: "button", className: "ust-btn" + (canUpgrade ? " ust-btn--primary" : ""),
-										disabled: !!busy || !canUpgrade || !!value.error, onClick: (e) => upgrade(card, e.currentTarget) },
-										busy === card.key ? "保存中…" : card.artwork !== true ? "暂不可升级" : card.next.ready ? "升级至 " + card.next.tier : "尚未达标",
-										canUpgrade && busy !== card.key ? element(IconArrowUpRight) : null)),
-								element("details", { className: "ust-card-growth" },
-									element("summary", null, "成长进度", element("span", null, card.activeDays + " / " + card.next.days + " 活跃日")),
-									tierTrack,
-									element("label", null,
-										element("span", { className: "ust-progress-caption" }, element("span", null, "活跃天数"), element("span", null, element("strong", null, card.activeDays), " / " + card.next.days + " 天")),
-										element("progress", { max: card.next.days, value: Math.min(card.activeDays, card.next.days), "aria-label": "活跃天数" })),
-									element("label", null,
-										element("span", { className: "ust-progress-caption" }, element("span", null, "等效天数"), element("span", null, element("strong", null, card.equivDays.toFixed(1)), " / " + card.next.equiv + " 天")),
-										element("progress", { max: card.next.equiv, value: Math.min(card.equivDays, card.next.equiv), "aria-label": "等效天数" }))))
-								: element("div", { className: "ust-card-max" }, element(IconShield), element("strong", null, "UR · 已达到最高等级"))));
-				})),
-				element(ModelFamilyMapping, { value, onChange, disabled: !!busy || !!flight || !!value?.error, lock,
-					onBusy: (saving) => setBusy(saving ? "mapping" : null) }),
+				element("div", {
+					ref: gridRef, className: "ust-album-grid" + (canVirtualize ? " is-virtual" : ""),
+					style: canVirtualize ? { height: gridHeight + "px" } : undefined, "data-total-items": cards.length,
+					onKeyDownCapture: canVirtualize ? moveVirtualFocus : undefined,
+				}, canVirtualize
+					? renderedRows.map((row) => element(AlbumVirtualRow, { key: row.key, rowIndex: row.rowIndex, top: row.top, observeRow: observeGridRow }, row.cards.map(renderCard)))
+					: sortedCards.map(renderCard)),
+				element(MemoizedModelFamilyMapping, { value, onChange, disabled: !!busy || !!flight || !!value?.error, lock,
+					onBusy: setMappingBusy }),
 				element("details", { className: "ust-album-rules" }, element("summary", null, "收藏说明", element("span", null, "规则与许可")),
 					element("div", { className: "ust-rules-body" },
 						element("p", null, "个人日用量基准：" + fmtTokens(value?.base || 0) + " Token。卡册按全部历史积累，不受统计日期筛选影响。"),
 						element("p", null, "每个模型家族从 N 开始。活跃天数与等效天数同时达标，且已有正式卡面的家族才可手动升一级；已获得的等级不会回退。"),
 						element("p", null, "基准 B 为全部有用量日子的单日总量中位数。家族某日用量达到 B 的 1% 才记一个活跃日；等效天数 = 家族累计用量 ÷ B。"),
-						element("div", { className: "ust-rule-tiers" }, [["R", "7", "5"], ["SR", "15", "15"], ["SSR", "40", "50"], ["UR", "90", "150"]].map(([tier, active, equiv]) => element("div", { key: tier },
-							element("strong", null, tier), element("span", null, active + " 活跃日"), element("span", null, equiv + " 等效日")))),
+						element("div", { className: "ust-rule-tiers" }, tierThresholds.map(({ code, days, equiv }) => element("div", { key: code },
+							element("strong", null, code), element("span", null, days + " 活跃日"), element("span", null, equiv + " 等效日")))),
 						element("p", null, "两项条件同时满足后，每次手动升一级。未完成正式卡面的家族继续积累用量，但暂不可升级；卡面完成后可按已有历史用量逐级升级。等级保存在当前 profile 的插件状态文件中；状态文件丢失会回到 N。"),
 						element("p", null,
 							element("a", { href: "/api/usage-stats/card-assets/SOURCE.md", target: "_blank", rel: "noopener" }, "DeepSeek 素材与许可", element(IconArrowUpRight)),
@@ -1852,7 +2318,7 @@ window.__ModuleLoader__.load({
 						element("p", null, "Gemini 角色形象设计参考：小叶子XIYZ（B 站）", element("br"), "美术和制作：喵了个猫了个咪了个猫。立绘按上游 MIT 许可使用。"))),
 				viewing ? element(TierViewer, {
 					key: viewing.card.key,
-					card: viewing.card, tier: viewing.tier, serial: cards.indexOf(viewing.card) + 1, flying: !!flight,
+					card: viewing.card, tier: viewing.tier, serial: cardSerialByKey.get(viewing.card.key), flying: !!flight,
 					onTier: shiftViewer, onReplay: replay, onClose: () => setViewing(null),
 				}) : null,
 				flight ? element(UpgradeFlight, { key: flight.id, flight, onDone: (outcome) => (flight.replay ? setFlight(null) : flightDone.current(outcome)) }) : null);
@@ -1927,6 +2393,9 @@ window.__ModuleLoader__.load({
 		// ---------- 主视图 ----------
 		function UsageStatsView() {
 			const [data, setData] = react.useState(null);
+			const updateCards = react.useCallback((cards) => setData((previous) =>
+				previous?.cards && (Number(previous.cards.revision) || 0) > (Number(cards?.revision) || 0)
+					? previous : { ...previous, cards }), []);
 			const [error, setError] = react.useState(null);
 			const [loading, setLoading] = react.useState(false);
 			const [range, setRange] = react.useState(readStoredRange);
@@ -2235,9 +2704,7 @@ window.__ModuleLoader__.load({
 							"aria-controls": "ust-" + id, tabIndex: pageTab === id ? 0 : -1,
 							className: "ust-tab" + (pageTab === id ? " active" : ""), onClick: () => switchPageTab(id),
 						}, element(Icon), label)))),
-				pageTab === "album" ? element(CardAlbum, { value: data.cards, onChange: (cards) => setData((previous) =>
-					previous?.cards && (Number(previous.cards.revision) || 0) > (Number(cards?.revision) || 0)
-						? previous : { ...previous, cards }) }) : null,
+				pageTab === "album" ? element(CardAlbum, { value: data.cards, onChange: updateCards }) : null,
 				pageTab === "stats" ? element("div", { className: "ust-stats-content", id: "ust-stats", role: "tabpanel", "aria-labelledby": "ust-tab-stats" },
 					element(SummaryMetrics, { summary: data.summary }),
 					element("div", { className: "ust-analysis-head" },

@@ -1,4 +1,4 @@
-/* 独立 Chromium 验证真实卡面，不读取宿主 profile。CARD_BROWSER 可指定 Chromium。 */
+/* 独立 Chromium 验证真实卡面，不读取宿主 profile。CARD_BROWSER 可选浏览器，CARD_PERF_COUNT 只用合成卡册。 */
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -41,6 +41,70 @@ function readPortraitProjection(boundary, model = 'claude') {
 }
 
 const root = path.join(__dirname, '..');
+const clientFile = process.env.CARD_CLIENT_FILE || path.join(root, 'build/client.new.js');
+const perfCardCount = Number(process.env.CARD_PERF_COUNT) || 0;
+const perfInstrumentation = perfCardCount ? `
+      window.__cardMountDurations = [];
+      window.__cardRenderMetrics = [];
+      window.__cardPipeline = { sort: [], rows: [], renders: { mapping: 0, visual: 0, growth: 0 } };
+      window.__paneScrollListeners = new Set();
+      window.__paneObservers = new Set();
+      window.__albumRowObservers = new Set();
+      window.__peakAlbumRowObservers = 0;
+      window.__mountWidthReads = 0;
+      window.__tiltStarts = 0;
+      window.__portraitReads = 0;
+      const widthGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth').get;
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() {
+        if (this.classList.contains('card-size') && !this.dataset.baseScale) window.__mountWidthReads++;
+        if (this.matches('img.character')) window.__portraitReads++;
+        return widthGetter.call(this);
+      } });
+      const addListener = EventTarget.prototype.addEventListener;
+      const removeListener = EventTarget.prototype.removeEventListener;
+      const NativeIntersectionObserver = window.IntersectionObserver;
+      EventTarget.prototype.addEventListener = function(type, listener, options) {
+        if (type === 'scroll' && this instanceof Element && this.classList.contains('ust-page')) window.__paneScrollListeners.add(listener);
+        return addListener.call(this, type, listener, options);
+      };
+      EventTarget.prototype.removeEventListener = function(type, listener, options) {
+        if (type === 'scroll' && this instanceof Element && this.classList.contains('ust-page')) window.__paneScrollListeners.delete(listener);
+        return removeListener.call(this, type, listener, options);
+      };
+      window.IntersectionObserver = class extends NativeIntersectionObserver {
+        constructor(callback, options) {
+          super(callback, options);
+          this.tracksPane = Boolean(options?.root?.classList?.contains('ust-page'));
+          if (this.tracksPane) window.__paneObservers.add(this);
+        }
+        disconnect() {
+          if (this.tracksPane) window.__paneObservers.delete(this);
+          return super.disconnect();
+        }
+      };
+      const NativeResizeObserver = window.ResizeObserver;
+      window.ResizeObserver = class extends NativeResizeObserver {
+        constructor(callback) { super(callback); this.albumRows = new Set(); }
+        observe(target, options) {
+          if (target?.classList?.contains('ust-album-row')) {
+            this.albumRows.add(target);
+            window.__albumRowObservers.add(this);
+            window.__peakAlbumRowObservers = Math.max(window.__peakAlbumRowObservers, window.__albumRowObservers.size);
+          }
+          return super.observe(target, options);
+        }
+        unobserve(target) {
+          this.albumRows.delete(target);
+          if (!this.albumRows.size) window.__albumRowObservers.delete(this);
+          return super.unobserve(target);
+        }
+        disconnect() {
+          this.albumRows.clear();
+          window.__albumRowObservers.delete(this);
+          return super.disconnect();
+        }
+      };
+    ` : '';
 let html = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#eee;color:#111}.ust-page{height:100vh;overflow:auto;padding:20px;box-sizing:border-box}.face{width:280px;max-width:100%;margin:60px auto}.ust-card-runtime{width:100%}</style><style>${css}</style><button id="outside">Outside</button><div class="ust-page"><div class="face"></div><div style="height:900px"></div></div><script>const CSS = 'plugin stylesheet';\n${runtime}\nwindow.instance=mountCollectibleCard(document.querySelector('.face'),{family:'deepseek',tier:'UR',usage:'398.69亿'});</script>`;
 const server = http.createServer((req, res) => {
   if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(html); }
@@ -54,7 +118,25 @@ const server = http.createServer((req, res) => {
   }
   if (req.url === '/client.js') {
     res.setHeader('Content-Type', 'text/javascript');
-    return res.end(fs.readFileSync(path.join(root, 'build/client.new.js')));
+    let source = fs.readFileSync(clientFile, 'utf8');
+    const mountCall = 'instance.current = mountCollectibleCard(ref.current, { family: current.key, tier: current.tier, usage: fmtTokens(current.total) });';
+    if (perfCardCount && source.includes(mountCall)) source = source.replace(mountCall, 'const scrolling=Boolean(ref.current.closest(".ust-album-grid")?.classList.contains("is-scrolling"));const mountStarted=performance.now();' + mountCall + '(window.__cardMountDurations ||= []).push({family:current.key,duration:performance.now()-mountStarted,scrolling});');
+    if (perfCardCount) {
+      source = source.replace('VanillaTilt.init(unit.card,', 'globalThis.__tiltStarts++; VanillaTilt.init(unit.card,');
+      source = source.replace('const sortedCards = react.useMemo(() => sortCards(cards, sortBy), [cards, sortBy]);',
+        'const sortStarted=performance.now(); const sortedCards = react.useMemo(() => sortCards(cards, sortBy), [cards, sortBy]); window.__cardPipeline.sort.push({duration:performance.now()-sortStarted,count:sortedCards.length});');
+      source = source.replace('let renderedRows = [];',
+        'const rowBuildStarted=performance.now(); let renderedRows = [];');
+      source = source.replace('const renderCard = (card) => {',
+        'window.__cardPipeline.rows.push({duration:performance.now()-rowBuildStarted,count:renderedRows.length}); const renderCard = (card) => {');
+      source = source.replace('function ModelFamilyMapping({ value, onChange, disabled, lock, onBusy }) {',
+        'function ModelFamilyMapping({ value, onChange, disabled, lock, onBusy }) { window.__cardPipeline.renders.mapping += 1;');
+      source = source.replace('function CardVisual({ card, tier, serial, reserveSlot = false }) {',
+        'function CardVisual({ card, tier, serial, reserveSlot = false }) { window.__cardPipeline.renders.visual += 1;');
+      source = source.replace('function CardGrowth({ card, onView, expanded, onExpanded }) {',
+        'function CardGrowth({ card, onView, expanded, onExpanded }) { window.__cardPipeline.renders.growth += 1;');
+    }
+    return res.end(source);
   }
   const prefix = '/api/usage-stats/card-assets/';
   const name = req.url.startsWith(prefix) ? req.url.slice(prefix.length) : '';
@@ -75,7 +157,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
     const { createHarness } = require('./client-harness.cjs');
     const h = createHarness();
     const card = { key: 'deepseek', label: 'DeepSeek', tier: 'N', artwork: false, total: 39869000000, activeDays: 59, equivDays: 63.6,
-      next: { tier: 'R', days: 7, equiv: 5, ready: true } };
+      next: { tier: 'R', days: 6, equiv: 4, ready: true } };
     h.setResponder((req) => req.path === '/api/usage-stats' ? { status: 200, body: { ...h.summaryBody(), cards: { base: 627000000, cards: [card,
       { ...card, key: 'glm', label: 'GLM', total: 1200000, activeDays: 2, equivDays: .2, next: { ...card.next, ready: false } },
       { ...card, key: 'qwen', label: 'Qwen', total: 350000, activeDays: 1, equivDays: .1, next: { ...card.next, ready: false } }] } } } : undefined);
@@ -86,25 +168,33 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
     html = `<!doctype html><meta charset="utf-8"><style>body{margin:0}#outside{position:fixed;left:-1000px}.ust-page{height:100vh}</style><style>${fs.readFileSync(path.join(root, 'build/panel.css'), 'utf8')}\n${css}</style><body><button id="outside">Outside</button>${markup}<script>const CSS = 'plugin stylesheet';\n${runtime}\nwindow.instance=mountCollectibleCard(document.querySelector('.face'),{family:'deepseek',tier:'N',usage:'398.69亿'});</script>`;
   }
   if (process.env.CARD_REACT_DIR) {
-    assert.ok(fs.existsSync(path.join(root, 'build/client.new.js')), 'React gate requires a freshly assembled build/client.new.js');
+    assert.ok(fs.existsSync(clientFile), 'React gate requires an assembled client file');
     const fixture = require('./client-harness.cjs').buildFixtures().summary;
     fixture.cards = { revision: 0, base: 100, cards: [
       { key: 'claude', label: 'Claude', tier: 'N', artwork: true, total: 1234000000, activeDays: 150, equivDays: 150,
-        next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+        next: { tier: 'R', days: 6, equiv: 4, ready: true } },
       { key: 'deepseek', label: 'DeepSeek', tier: 'SR', artwork: true, total: 39869000000, activeDays: 150, equivDays: 150,
-        next: { tier: 'SSR', days: 40, equiv: 50, ready: false } },
+        next: { tier: 'SSR', days: 35, equiv: 40, ready: false } },
       { key: 'glm', label: 'GLM', tier: 'N', artwork: false, total: 100, activeDays: 7, equivDays: 5,
-        next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+        next: { tier: 'R', days: 6, equiv: 4, ready: true } },
       { key: 'gpt', label: 'GPT', tier: 'N', artwork: true, total: 2234100000, activeDays: 150, equivDays: 150,
-        next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+        next: { tier: 'R', days: 6, equiv: 4, ready: true } },
       { key: 'gemini', label: 'Gemini', tier: 'UR', artwork: true, total: 1111000000, activeDays: 180, equivDays: 170, next: null },
       { key: 'kimi', label: 'Kimi', tier: 'SSR', artwork: true, total: 3210000000, activeDays: 150, equivDays: 150,
-        next: { tier: 'UR', days: 90, equiv: 150, ready: true } },
+        next: { tier: 'UR', days: 80, equiv: 135, ready: true } },
     ] };
+    if (perfCardCount > fixture.cards.cards.length) {
+      fixture.cards.cards.push(...Array.from({ length: perfCardCount - fixture.cards.cards.length }, (_, index) => ({
+        key: 'perf-' + String(index).padStart(3, '0'), label: 'Synthetic ' + String(index + 1).padStart(2, '0'),
+        tier: 'N', artwork: true, total: 1000000 - index, activeDays: 6, equivDays: 4,
+        next: { tier: 'R', days: 6, equiv: 4, ready: true },
+      })));
+    }
     html = `<!doctype html><meta charset="utf-8"><style>body{margin:0}#app{height:100vh}</style>
       <button id="outside" hidden>Outside</button><div id="app"></div>
       <script src="/react.js"></script><script src="/react-dom.js"></script><script>
-      window.fixture=${JSON.stringify(fixture)};window.tiers=['N','R','SR','SSR','UR'];
+      window.fixture=${JSON.stringify(fixture)};window.tiers=['N','R','SR','SSR','UR'];window.thresholds=[null,{days:6,equiv:4},{days:13,equiv:12},{days:35,equiv:40},{days:80,equiv:135}];
+      ${perfInstrumentation}
       window.fetch=async (url,options={})=>{
         let body,status=200;
         if(url.startsWith('/api/usage-stats/version')) body={ok:true,current:'0.3.0',updateAvailable:false};
@@ -115,7 +205,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
           else{
             const index=tiers.indexOf(card.tier)+1;
             if(request.tier!==tiers[index])throw Error('invalid tier');
-            card.tier=tiers[index];card.next=index<4?{tier:tiers[index+1],days:90,equiv:150,ready:true}:null;
+            card.tier=tiers[index];card.next=index<4?{tier:tiers[index+1],...thresholds[index+1],ready:true}:null;
             fixture.cards.revision++;body={ok:true,cards:fixture.cards};
           }
         }else body=fixture;
@@ -125,7 +215,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       window.__ModuleLoader__={load({factory}){
         const plugin=factory(name=>{if(name==='react')return React;throw Error(name)});
         plugin.apply({effect(fn){fn()},slots:{inject(name,fn){fn()},register(config,Component){
-          if(config.name==='main')reactRoot.render(React.createElement(React.StrictMode,null,React.createElement(Component)));
+          if(config.name==='main'){let panel=React.createElement(Component);if(window.__cardRenderMetrics)panel=React.createElement(React.Profiler,{id:'card-album',onRender:(id,phase,actualDuration,baseDuration,startTime,commitTime)=>window.__cardRenderMetrics.push({phase,actualDuration,baseDuration,startTime,commitTime})},panel);reactRoot.render(React.createElement(React.StrictMode,null,panel));}
         }}});
       }};
       </script><script src="/client.js"></script>`;
@@ -260,7 +350,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     };
     const verifyTierSharpness = async (model, tier) => {
-      await waitFor(`document.querySelector('.card-size[data-model="${model}"][data-display-tier="${tier}"][data-reflect="ready"] .character-art[data-raster-ready="true"]') !== null`, model + ' ' + tier + ' materials ready', 200);
+      await waitFor(`document.querySelector('.card-size[data-model="${model}"][data-display-tier="${tier}"][data-reflect="ready"] .character-art[data-raster-ready="true"]') !== null && document.querySelector('.card-size[data-model="${model}"][data-display-tier="${tier}"]')?.dataset.rasterMode === 'worker'`, model + ' ' + tier + ' background raster ready', 300);
       for (const dpr of [1, 2]) {
         await setSharpnessDpr(dpr);
         assert.equal(await ev('devicePixelRatio'), dpr, model + ' ' + tier + ' sharpness test uses DPR ' + dpr);
@@ -281,7 +371,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
     };
     await send('Runtime.enable'); await send('Page.enable');
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 2, mobile: false });
+    await send('Emulation.setDeviceMetricsOverride', { width: 900, height: perfCardCount ? 480 : 900, deviceScaleFactor: 2, mobile: false });
     await send('Page.bringToFront');
     const navigation = await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     assert.ok(!navigation.errorText, 'isolated fixture navigation failed: ' + JSON.stringify(navigation));
@@ -295,10 +385,305 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
         throw Error('Timeout: ' + label);
       };
       await until('Boolean(document.querySelector("#ust-tab-album"))', 'real React stats mount');
+      if (perfCardCount) {
+        const open = await ev(`new Promise(resolve=>{
+          const page=document.querySelector('.ust-page'),start=performance.now();
+          let observer;
+          const timer=setTimeout(()=>{observer?.disconnect();resolve({timedOut:true,firstRuntimeMs:performance.now()-start,cardCount:Number(document.querySelector('.ust-album-grid')?.dataset.totalItems)||0,renderedCards:document.querySelectorAll('.ust-album-item').length,pageHeight:page.scrollHeight})},5000);
+          observer=new MutationObserver(()=>{
+            const initialResidents=document.querySelectorAll('.ust-card-runtime').length;
+            if(!initialResidents)return;clearTimeout(timer);observer.disconnect();
+            const grid=document.querySelector('.ust-album-grid');
+            resolve({firstRuntimeMs:performance.now()-start,initialResidents,cardCount:Number(grid?.dataset.totalItems)||0,
+              renderedCards:grid?.querySelectorAll('.ust-album-item').length||0,pageHeight:page.scrollHeight});
+          });
+          observer.observe(page,{childList:true,subtree:true});document.querySelector('#ust-tab-album').click();
+        })`);
+        await sleep(700);
+        // Six cards exercise the actual artwork with a stationary cursor. Scroll-induced
+        // pointer boundary events should not start a 3D tilt on each passing card.
+        if (perfCardCount === 6) {
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 220, y: 250 });
+          await sleep(350);
+          await ev('window.__tiltStarts=0;window.__portraitReads=0');
+        }
+        const profiling = Boolean(process.env.CARD_CPU_PROFILE);
+        if (profiling) {
+          await send('Profiler.enable');
+          await send('Profiler.start');
+        }
+        const measureScroll = () => ev(`new Promise(resolve=>{
+          const page = document.querySelector('.ust-page');
+          const frames = [], residentCounts = [], listenerCounts = [], observerCounts = [], longTasks = [];
+          const animationFrames = [];
+          const animationFrameObserver = typeof PerformanceObserver === 'function'
+            && PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')
+            ? new PerformanceObserver((list) => list.getEntries().forEach((entry) => animationFrames.push({
+              duration: entry.duration, startTime: entry.startTime, blockingDuration: entry.blockingDuration,
+              styleDuration: entry.styleDuration, layoutDuration: entry.layoutDuration,
+              scripts: entry.scripts?.map((script) => ({ invoker: script.invoker, sourceFunctionName: script.sourceFunctionName,
+                duration: script.duration, forcedStyleAndLayoutDuration: script.forcedStyleAndLayoutDuration })) || [],
+            }))) : null;
+          try { animationFrameObserver?.observe({ type: 'long-animation-frame' }); } catch {}
+          const renderStart = { ...window.__cardPipeline.renders };
+          const maxScroll = Math.max(1, page.scrollHeight - page.clientHeight);
+          let previous = 0, start = 0, lastSample = -Infinity;
+          const longTaskObserver = typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes?.includes('longtask')
+            ? new PerformanceObserver((list) => list.getEntries().forEach((entry) => longTasks.push({
+              duration: entry.duration, startTime: entry.startTime,
+              attribution: entry.attribution?.map((item) => ({ name: item.name, containerType: item.containerType, containerName: item.containerName })) || [],
+            }))) : null;
+          try { longTaskObserver?.observe({ type: 'longtask' }); } catch {}
+          const sampleFrame = (now) => {
+            if (previous) frames.push(now - previous);
+            previous = now;
+            const elapsed = now - start;
+            const period = maxScroll * 2;
+            const offset = (elapsed * 1.1) % period;
+            page.scrollTop = offset <= maxScroll ? offset : period - offset;
+            if (now - lastSample >= 100) {
+              residentCounts.push(document.querySelectorAll('.ust-card-runtime').length);
+              listenerCounts.push(window.__paneScrollListeners?.size || 0);
+              observerCounts.push(window.__paneObservers?.size || 0);
+              lastSample = now;
+            }
+            if (elapsed < 6000) {
+              requestAnimationFrame(sampleFrame);
+              return;
+            }
+            longTaskObserver?.disconnect();
+            animationFrameObserver?.disconnect();
+            const sorted = frames.slice().sort((a, b) => a - b);
+            const percentile = (q) => sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * q))] || 0;
+            const mounts = window.__cardMountDurations || [];
+            const renders = window.__cardRenderMetrics || [];
+            const pipeline = window.__cardPipeline || {};
+            const mountPercentile = (values, q) => {
+              const ordered = values.slice().sort((a, b) => a - b);
+              return ordered[Math.min(ordered.length - 1, Math.floor((ordered.length - 1) * q))] || 0;
+            };
+            const summarizePipeline = (samples = []) => {
+              const durations = samples.map((sample) => sample.duration);
+              const counts = samples.map((sample) => sample.count || 0);
+              return { calls: samples.length, p50: mountPercentile(durations, .5), p95: mountPercentile(durations, .95),
+                max: durations.length ? Math.max(...durations) : 0, lastCount: samples.at(-1)?.count || 0,
+                maxCount: counts.length ? Math.max(...counts) : 0 };
+            };
+            const syntheticMounts = mounts.filter((mount) => mount.family.startsWith('perf-')).map((mount) => mount.duration);
+            const slowestMounts = mounts.slice().sort((a, b) => b.duration - a.duration).slice(0, 5);
+            resolve({
+              frames: frames.length, frameP50: percentile(.5), frameP95: percentile(.95), frameMax: Math.max(0, ...frames),
+              over16ms: frames.filter((value) => value > 16).length,
+              over33ms: frames.filter((value) => value > 33).length, over50ms: frames.filter((value) => value > 50).length,
+              longTasks: longTasks.length, longTaskMax: Math.max(0, ...longTasks.map((task) => task.duration)), longTaskSamples: longTasks,
+              longAnimationFrames: animationFrames,
+              mountCount: mounts.length, mountsDuringScroll: mounts.filter((mount) => mount.scrolling).length,
+              mountWidthReads: window.__mountWidthReads, syntheticMountP50: mountPercentile(syntheticMounts, .5),
+              tiltStarts: window.__tiltStarts, portraitReads: window.__portraitReads,
+              syntheticMountP95: mountPercentile(syntheticMounts, .95), slowestMounts,
+              reactCommits: renders.length, reactDurationP50: mountPercentile(renders.map((render) => render.actualDuration), .5),
+              reactDurationP95: mountPercentile(renders.map((render) => render.actualDuration), .95),
+              reactSlowest: renders.slice().sort((a, b) => b.actualDuration - a.actualDuration).slice(0, 5),
+              sort: summarizePipeline(pipeline.sort), visibleRows: summarizePipeline(pipeline.rows),
+              componentRenders: Object.fromEntries(Object.keys(renderStart).map((key) => [key, pipeline.renders[key] - renderStart[key]])),
+              peakRuntimes: Math.max(0, ...residentCounts), peakPageScrollListeners: Math.max(0, ...listenerCounts),
+              peakPageObservers: Math.max(0, ...observerCounts), peakAlbumRowObservers: window.__peakAlbumRowObservers,
+              scrollHeight: page.scrollHeight, viewport: page.clientHeight,
+            });
+          };
+          requestAnimationFrame((now) => {
+            start = now;
+            previous = now;
+            lastSample = now;
+            requestAnimationFrame(sampleFrame);
+          });
+        })`);
+        const scroll = await measureScroll();
+        const profile = profiling ? await send('Profiler.stop') : { profile: {} };
+        const profileTimeByNode = new Map();
+        for (let index = 0; index < (profile.profile.samples || []).length; index++) {
+          const nodeId = profile.profile.samples[index];
+          profileTimeByNode.set(nodeId, (profileTimeByNode.get(nodeId) || 0) + (profile.profile.timeDeltas?.[index] || 0));
+        }
+        scroll.profileTop = (profile.profile.nodes || []).map((node) => ({
+          nodeId: node.id, functionName: node.callFrame.functionName || '(anonymous)', url: node.callFrame.url,
+          selfTimeMs: (profileTimeByNode.get(node.id) || 0) / 1000,
+        })).sort((a, b) => b.selfTimeMs - a.selfTimeMs).slice(0, 12);
+        console.log('cards-browser performance:', JSON.stringify({ open, scroll }));
+        if (perfCardCount > 6) {
+          const repeat = await measureScroll();
+          console.log('cards-browser repeat virtual scroll:', JSON.stringify({ frames: repeat.frames, frameP95: repeat.frameP95,
+            frameMax: repeat.frameMax, over16ms: repeat.over16ms, over33ms: repeat.over33ms,
+            longTasks: repeat.longTaskSamples, longAnimationFrames: repeat.longAnimationFrames,
+            peakRuntimes: repeat.peakRuntimes, mountCount: repeat.mountCount }));
+          assert.ok(repeat.frameP95 < 16, 'warmed repeat virtual scroll stays within a 60 Hz frame budget');
+        }
+        if (perfCardCount === 6) {
+          const repeat = await measureScroll();
+          console.log('cards-browser repeat scroll:', JSON.stringify({ frames: repeat.frames, frameP95: repeat.frameP95,
+            frameMax: repeat.frameMax, over16ms: repeat.over16ms, over33ms: repeat.over33ms,
+            longTasks: repeat.longTasks, longAnimationFrames: repeat.longAnimationFrames, mountCount: repeat.mountCount }));
+          assert.ok(repeat.frameP95 < 16, 'warmed repeat scroll stays within a 60 Hz frame budget: ' + JSON.stringify(repeat));
+          assert.equal(repeat.over33ms, 0, 'warmed repeat scroll has no visibly long frames');
+          assert.equal(repeat.longTasks, 0, 'warmed repeat scroll starts no main-thread long task');
+          assert.equal(repeat.mountCount, scroll.mountCount, 'repeated scrolling mounts no extra card faces');
+          assert.equal(scroll.mountsDuringScroll, 0, 'real card faces defer new mounts until scrolling settles');
+          assert.equal(scroll.tiltStarts, 0, 'scrolling under a stationary mouse starts no tilt controllers');
+          assert.equal(scroll.portraitReads, 0, 'image raster sizing avoids synchronous layout');
+          await ev('document.querySelector(".ust-page").scrollTop=0');
+          await until('!document.querySelector(".ust-album-grid.is-scrolling")', 'scroll effects resume');
+          await until('document.querySelectorAll(".ust-card-runtime").length===5', 'all five artwork layers mount after scrolling settles');
+          assert.equal(await ev('window.__cardMountDurations.length'), 5, 'reverse scrolling retains each of the five artwork layers');
+          const point = await ev('(()=>{const rect=document.querySelector(".card-controller").getBoundingClientRect();return {x:rect.left+rect.width*.75,y:rect.top+rect.height*.3}})()');
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+          await until('Boolean(document.querySelector(".card-controller").vanillaTilt)', 'real pointer movement resumes tilt');
+          const reads = await ev(`new Promise(resolve => {
+            const card = document.querySelector('.card-controller');
+            const bounds = card.getBoundingClientRect.bind(card);
+            let count = 0;
+            card.getBoundingClientRect = () => { count++; return bounds(); };
+            for (let i = 0; i < 100; i++) {
+              card.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: 120 + i, clientY: 220 }));
+            }
+            requestAnimationFrame(() => { delete card.getBoundingClientRect; resolve(count); });
+          })`);
+          assert.equal(reads, 1, 'a burst of 100 pointer events reads card geometry once per frame');
+          assert.deepEqual(errors, [], 'real artwork scroll has no runtime errors');
+          return;
+        }
+        assert.equal(open.cardCount, perfCardCount, 'virtual album retains the full collection count');
+        assert.ok(scroll.mountCount > 0 && scroll.componentRenders.visual > 0, 'card performance instrumentation ran');
+        assert.equal(scroll.mountWidthReads, 0, 'grid mounts get their width from ResizeObserver without synchronous layout');
+        assert.ok(open.renderedCards < perfCardCount / 2, 'large albums only create nearby article nodes: ' + JSON.stringify(open));
+        assert.ok(scroll.peakRuntimes < perfCardCount / 2, 'viewport window keeps fewer than half of a large synthetic album resident: ' + JSON.stringify(scroll));
+        assert.ok(scroll.peakPageScrollListeners <= 1, 'idle card faces add no per-card page scroll listeners: ' + JSON.stringify(scroll));
+        assert.ok(scroll.peakPageObservers <= 2, 'all card slots share two page-scoped visibility observers: ' + JSON.stringify(scroll));
+        assert.ok(scroll.peakAlbumRowObservers <= 1, 'virtualized rows share one resize observer: ' + JSON.stringify(scroll));
+        assert.equal(scroll.mountsDuringScroll, 0, 'card faces defer mounting until virtual album scrolling settles: ' + JSON.stringify(scroll));
+        assert.ok(scroll.visibleRows.maxCount > 0 && scroll.visibleRows.maxCount <= 12, 'virtual rendering stays near the visible row window: ' + JSON.stringify(scroll.visibleRows));
+        assert.deepEqual(errors, [], 'synthetic album scroll has no browser runtime errors');
+        const rowsAligned = `(() => {
+          const rows = [...document.querySelectorAll('.ust-album-row')];
+          if (rows.length < 2) return false;
+          const gap = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().bottom;
+          return Math.abs(gap - 32) < 1;
+        })()`;
+        await until(rowsAligned, 'virtual row offsets include measured heights');
+        await until('!document.querySelector(".ust-album-grid")?.classList.contains("is-scrolling")', 'synthetic album scroll settles before card interaction');
+        await until('Boolean([...document.querySelectorAll(".ust-card-runtime .card-controller")].find(node => { const rect=node.getBoundingClientRect(); return rect.bottom>0 && rect.top<innerHeight; }))', 'nearby virtual card mounts after scrolling settles');
+        await ev(`(() => {
+          const card = [...document.querySelectorAll('.ust-card-runtime .card-controller')].find(node => {
+            const rect = node.getBoundingClientRect();
+            return rect.bottom > 0 && rect.top < innerHeight;
+          });
+          card?.click();
+        })()`);
+        await until('Boolean(document.querySelector(".card-size.is-popover"))', 'active synthetic card opens');
+        assert.equal(await ev('window.__paneScrollListeners.size'), 2, 'an open card adds one page listener while it tracks its position');
+        assert.equal(await ev('document.activeElement.matches(".is-popover .card-controller")'), true, 'open card receives focus');
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
+        try {
+          await until('!document.querySelector(".card-size.is-popover")', 'active synthetic card closes');
+        } catch (error) {
+          const state = await ev(`(() => {
+            const card = document.querySelector('.card-size.is-popover');
+            const animations = card?.getAnimations({ subtree: true }).filter(a => !a.animationName).map(a => ({
+              target: a.effect.target.className, state: a.playState, time: a.currentTime, rate: a.playbackRate, pending: a.pending,
+            }));
+            return { classes: card?.className, focused: document.activeElement.className, animations };
+          })()`);
+          throw Error(error.message + ': ' + JSON.stringify(state));
+        }
+        assert.equal(await ev('window.__paneScrollListeners.size'), 1, 'closing the card releases its page scroll listener');
+        const keyboard = await ev(`(()=>{
+          const grid=document.querySelector('.ust-album-grid'),items=[...grid.querySelectorAll('.ust-album-item')],lastItem=items.at(-1);
+          const selector='a[href],button:not([disabled]),summary,input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+          const focusables=[...lastItem.querySelectorAll(selector)].filter(item=>item.getClientRects().length),last=focusables.at(-1);
+          last.focus();const event=new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});last.dispatchEvent(event);
+          return {prevented:event.defaultPrevented,from:Number(lastItem.getAttribute('aria-posinset'))};
+        })()`);
+        assert.ok(keyboard.prevented, 'Tab into an unmounted card is intercepted by the virtual album');
+        await until('Number(document.activeElement.closest(".ust-album-item")?.getAttribute("aria-posinset"))===' + (keyboard.from + 1), 'virtual album moves Tab focus to the next card');
+        await ev('document.activeElement.blur();document.querySelector(".ust-page").scrollTop=Math.floor(document.querySelector(".ust-page").scrollHeight/2)');
+        await until('Number(document.querySelector(".ust-album-item")?.getAttribute("aria-posinset"))>' + Math.floor(perfCardCount / 4), 'virtual album scrolls to its middle keyboard window');
+        const reverseKeyboard = await ev(`(()=>{
+          const grid=document.querySelector('.ust-album-grid'),items=[...grid.querySelectorAll('.ust-album-item')],article=items[0];
+          const selector='a[href],button:not([disabled]),summary,input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+          const first=[...article.querySelectorAll(selector)].filter(item=>item.getClientRects().length)[0];
+          const from=Number(article.getAttribute('aria-posinset')),previousMounted=items.some(item=>Number(item.getAttribute('aria-posinset'))===from-1);
+          first.focus();const event=new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true});first.dispatchEvent(event);
+          return {prevented:event.defaultPrevented,from,previousMounted};
+        })()`);
+        assert.equal(reverseKeyboard.previousMounted, false, 'previous card is outside the mounted window');
+        assert.ok(reverseKeyboard.prevented, 'Shift+Tab into an unmounted card is intercepted by the virtual album');
+        await until('Number(document.activeElement.closest(".ust-album-item")?.getAttribute("aria-posinset"))===' + (reverseKeyboard.from - 1), 'virtual album moves Shift+Tab focus to the previous card');
+        await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 480, deviceScaleFactor: 1, mobile: false });
+        await until('window.innerWidth===1200 && getComputedStyle(document.querySelector(".ust-album-row")).gridTemplateColumns.split(" ").length===3', 'virtual album expands to three columns');
+        await until(rowsAligned, 'resized virtual rows keep their gap');
+        await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 480, deviceScaleFactor: 1, mobile: false });
+        await until('window.innerWidth===900 && getComputedStyle(document.querySelector(".ust-album-row")).gridTemplateColumns.split(" ").length===2', 'virtual album returns to two columns');
+        const lastKey = 'perf-' + String(perfCardCount - 7).padStart(3, '0');
+        await ev('document.querySelector(".ust-page").scrollTop=document.querySelector(".ust-page").scrollHeight');
+        const lastSelector = '.ust-album-item[data-card-key="' + lastKey + '"]';
+        await until('Boolean(document.querySelector(' + JSON.stringify(lastSelector) + '))', 'virtual album reaches its final card');
+        const growthSelector = lastSelector + ' .ust-card-growth';
+        await ev('document.querySelector(' + JSON.stringify(growthSelector + ' summary') + ').click()');
+        await until('Boolean(document.querySelector(' + JSON.stringify(growthSelector + '[open] progress') + '))', 'virtual album opens growth details');
+        await ev('document.querySelector(".ust-page").scrollTop=0');
+        await until('Boolean(document.querySelector(\'.ust-album-item[data-card-key="deepseek"]\'))', 'virtual album returns to its first card');
+        assert.equal(await ev('Boolean(document.querySelector(' + JSON.stringify(growthSelector) + '))'), false, 'expanded rows outside the window can be released');
+        await ev('document.querySelector(".ust-page").scrollTop=document.querySelector(".ust-page").scrollHeight');
+        await until('document.querySelector(' + JSON.stringify(growthSelector) + ')?.open', 'returning to an expanded row restores its state');
+        await ev('document.querySelector(".ust-page").scrollTop=0');
+        await until('document.querySelector(".ust-album-item")?.dataset.cardKey === "deepseek"', 'album returns to original sort');
+        await until(rowsAligned, 'top rows settle before sorting');
+        await ev('document.querySelector(".ust-album-sort button:nth-child(2)").click()');
+        await until('document.querySelector(".ust-album-item").dataset.cardKey === "gemini" && ' + rowsAligned, 'sorting keeps the measured gap even when row heights do not change');
+        await ev('document.querySelector(".ust-album-sort button:first-child").click()');
+        await until('document.querySelector(".ust-album-item").dataset.cardKey === "deepseek" && ' + rowsAligned, 'restoring usage order keeps the row gap');
+        await ev('document.querySelector(".ust-card-growth summary").click()');
+        await until('Boolean(document.querySelector(".ust-card-growth[open] progress")) && ' + rowsAligned, 'expanded progress moves the next row');
+        await ev('document.querySelector(".ust-album-sort button:nth-child(2)").click()');
+        await until('document.querySelector(".ust-album-item").dataset.cardKey === "gemini" && ' + rowsAligned, 'sorting remeasures retained rows');
+        await ev('document.querySelector(".ust-page").scrollTop=document.querySelector(".ust-page").scrollHeight/2');
+        await until('Number(document.querySelector(".ust-album-item")?.getAttribute("aria-posinset"))>' + Math.floor(perfCardCount / 4), 'virtual album restores its middle window');
+        await ev('document.querySelector(".ust-album-sort button:nth-child(3)").click()');
+        await until('Number(document.querySelector(".ust-album-item")?.getAttribute("aria-posinset")) === 1', 'virtual album sorts its first card');
+        assert.equal(await ev('document.querySelector(".ust-page").scrollTop'), 0, 'changing sort returns the virtual list to its first card');
+        return;
+      }
       assert.equal(await ev('Boolean(document.querySelector(".ust-card-runtime"))'), false);
+      const loadAlbumCards = async () => {
+        await until('document.querySelectorAll(".ust-card-runtime").length > 0', 'visible card faces mount');
+        const initialCount = await ev('document.querySelectorAll(".ust-card-runtime").length');
+        assert.ok(initialCount < 5, 'offscreen card faces wait for viewport proximity: ' + initialCount);
+        assert.ok(await ev('Array.from(document.querySelectorAll(".ust-card-face[data-preview]:empty")).every(face => face.getBoundingClientRect().height > 300 && face.getAttribute("aria-hidden") === "true")'), 'deferred face slots preserve card geometry and stay out of the accessibility tree');
+        const faceCount = await ev('document.querySelectorAll(".ust-card-face").length');
+        let maxResident = initialCount;
+        for (let index = 0; index < faceCount; index++) {
+          const geometry = await ev('(()=>{const face=document.querySelectorAll(".ust-card-face")[' + index + '];window.__lazyTarget=face;const item=face.closest(".ust-album-item"),rect=item.getBoundingClientRect(),faceRect=face.getBoundingClientRect(),display=face.closest(".ust-card-display"),displayRect=display.getBoundingClientRect(),style=getComputedStyle(item);return {width:rect.width,height:rect.height,contentVisibility:style.contentVisibility,intrinsic:style.containIntrinsicSize,faceClass:face.className,faceHeight:faceRect.height,displayHeight:displayRect.height,faceCSS:getComputedStyle(face).cssText}})()');
+          await ev('window.__lazyTarget.scrollIntoView({block:"center",behavior:"instant"})');
+          try {
+            await until('window.__lazyTarget.querySelector(".ust-card-runtime")?.dataset.reflect === "ready" && window.__lazyTarget.querySelector(".card-size")?.dataset.viewportRule === "card-boundary" && window.__lazyTarget.querySelector(".card-size")?.dataset.rasterMode === "worker" && !window.__lazyTarget.querySelector(".character-art")?.hasAttribute("data-raster-pending")', 'visible card completes crop and background raster');
+          } catch (error) {
+            const diagnostics = await ev(`(()=>{const face=window.__lazyTarget,root=face?.querySelector('.card-size'),image=root?.querySelector('.character-art>img'),canvas=root?.querySelector('canvas.character-render'),art=image?.parentElement;return {index:${index},model:root?.dataset.model,tier:root?.dataset.displayTier,live:root?.dataset.live,reflect:root?.closest('.ust-card-runtime')?.dataset.reflect,viewportRule:root?.dataset.viewportRule,rasterMode:root?.dataset.rasterMode,rasterPending:art?.dataset.rasterPending??null,rasterReady:art?.dataset.rasterReady??null,canvas:[canvas?.width,canvas?.height],image:{complete:image?.complete,naturalWidth:image?.naturalWidth,src:image?.currentSrc},connected:root?.isConnected,workers:typeof Worker==='function',offscreen:typeof OffscreenCanvas==='function',bitmaps:typeof createImageBitmap==='function'}})()`);
+            throw Error(error.message + ': ' + JSON.stringify(diagnostics));
+          }
+          const mounted = await ev('(()=>{const item=window.__lazyTarget.closest(".ust-album-item"),rect=item.getBoundingClientRect(),face=window.__lazyTarget.getBoundingClientRect();delete window.__lazyTarget;return {width:rect.width,height:rect.height,faceWidth:face.width,faceHeight:face.height}})()');
+          const layoutShift = Math.max(Math.abs(geometry.width - mounted.width), Math.abs(geometry.height - mounted.height));
+          assert.ok(layoutShift <= 24, 'card item keeps its reserved layout while mounting: ' + JSON.stringify({ index, initialCount, before: geometry, mounted, shift: layoutShift }));
+          maxResident = Math.max(maxResident, await ev('document.querySelectorAll(".ust-card-runtime").length'));
+        }
+        assert.ok(maxResident <= faceCount, 'deferred card mounts do not duplicate runtimes: ' + maxResident);
+        await ev('document.querySelector(".ust-page").scrollTop=0');
+        await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 2, mobile: false });
+        await until('document.querySelectorAll(".ust-card-runtime").length === 5 && [...document.querySelectorAll(".ust-card-runtime")].every(scope=>scope.dataset.reflect === "ready" && [...scope.querySelectorAll(".card-size")].every(card=>card.dataset.viewportRule === "card-boundary" && card.dataset.rasterMode === "worker"))', 'visible album resumes all five polished faces');
+      };
       for (let i = 0; i < 3; i++) {
+        await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 320, deviceScaleFactor: 2, mobile: false });
         await ev('document.querySelector("#ust-tab-album").click()');
-        await until('document.querySelectorAll(".ust-card-runtime").length === 5 && [...document.querySelectorAll(".ust-card-runtime")].every(scope=>scope.dataset.reflect === "ready")', 'real React album mount');
+        await loadAlbumCards();
         assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 5, 'StrictMode did not leave duplicate cards');
         assert.deepEqual(await ev(`[...document.querySelectorAll('.card-size')].map(el=>[el.dataset.model,el.querySelector('.archive-number').textContent])`),
           [['deepseek','398.69'],['kimi','32.1'],['gpt','22.34'],['claude','12.34'],['gemini','11.11']], 'default usage sort keeps each amount on its own print');
@@ -361,6 +746,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       assert.equal(await ev('fixture.cards.cards[0].tier'), 'UR', '回看历史不改变当前等级');
       await ev('document.querySelector(".ust-tierview-replay").click()');
       await until('Boolean(document.querySelector(".ust-flight"))', 'Claude history replay');
+      await until('document.querySelectorAll(".ust-flight .card-size").length === 2', 'Claude replay card faces mount');
       assert.deepEqual(await ev(`[...document.querySelectorAll('.ust-flight .card-size')].map(card=>[card.dataset.model,card.querySelector('.archive-brand').textContent,card.querySelector('.character-plane>.character-art>img').getAttribute('src').split('/').pop()])`), [
         ['claude', 'Claude', 'claude-apprentice-cutout.png'], ['claude', 'Claude', 'claude-apprentice-cutout.png'],
       ], '重播两面都使用 Claude 素材');
@@ -376,10 +762,10 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       await sleep(150);
       assert.equal(await ev('document.querySelectorAll(".ust-card-runtime").length'), 0);
       assert.deepEqual(errors, []);
-      console.log('cards-browser: PASS (assembled plugin + React 18 StrictMode / DeepSeek + GPT + Claude + Kimi + Gemini / repeated mount / GPT N→R, Kimi SSR→UR and Claude N→UR / history + replay / popover / cleanup)');
+      console.log('cards-browser: PASS (assembled plugin + React 18 StrictMode / viewport-lazy card faces / DeepSeek + GPT + Claude + Kimi + Gemini / repeated mount / upgrades / history + replay / popover / cleanup)');
       return;
     }
-    const ready = `document.querySelector('.ust-card-runtime[data-reflect="ready"] .card-size[data-viewport-rule]')`;
+    const ready = `document.querySelector('.ust-card-runtime[data-reflect="ready"] .card-size[data-viewport-rule] .character-art[data-raster-ready="true"]')`;
     for (let i = 0; i < 200 && !errors.length && !(await ev(`Boolean(${ready})`)); i++) await sleep(40);
     assert.deepEqual(errors, [], 'mount must not throw in the plugin CSS scope');
     if (!(await ev(`Boolean(${ready})`))) {
@@ -959,7 +1345,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       // Switching the OS preference while already moving must stop both outer
       // animations, not just the local tilt. Use a fresh card for its first turn.
       await ev(`instance.destroy();instance=mountCollectibleCard(document.querySelector('.face'),{family:'deepseek',tier:'UR',usage:'12.34亿'})`);
-      await waitFor('document.querySelector(".card-size")?.dataset.viewportRule === "card-boundary"', 'fresh card geometry');
+      await waitFor('document.querySelector(".card-size")?.dataset.viewportRule === "card-boundary" && document.querySelector(".card-size")?.dataset.rasterMode === "worker"', 'fresh card geometry and background raster');
       await ev('document.querySelector(".card-controller").click()');
       const moving =`document.querySelector('.card-presenter').getAnimations({subtree:true}).filter(a=>[document.querySelector('.card-presenter'),document.querySelector('.card-popover-rotation')].includes(a.effect.target)&&a.playState==='running').length`;
       await waitFor(moving+' > 0','first turn starts');
@@ -977,13 +1363,14 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       // CDP changes DPR silently when CSS dimensions are identical. Exercise a
       // real resize as well, as on a window moved between unlike displays.
       await send('Emulation.setDeviceMetricsOverride', { width: 899, height: 900, deviceScaleFactor: 1, mobile: false });
-      await waitFor(`(()=>{const c=document.querySelector('canvas.character-render'),n=document.querySelector('.character-source').naturalWidth;return devicePixelRatio===1&&c.width<=n&&c.width>=Math.min(n,Math.floor(c.getBoundingClientRect().width*devicePixelRatio));})()`, 'display-sized canvas covers its device pixels at 1x DPR');
-      const painted=await ev(`(()=>{const c=document.querySelector('canvas.character-render'),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
-        for(let i=3;i<data.length;i+=4*79)if(data[i]===255)return true;return false;})()`);
-      assert.equal(painted,true,'real artwork contributes opaque pixels to the backing store');
+      await waitFor(`(()=>{const c=document.querySelector('canvas.character-render'),n=document.querySelector('.character-source')?.naturalWidth||0;return n>0&&devicePixelRatio===1&&c.width<=n&&c.width>=Math.min(n,Math.floor(c.getBoundingClientRect().width*devicePixelRatio));})()`, 'display-sized canvas covers its device pixels at 1x DPR');
+      const canvasPng=await ev("document.querySelector('canvas.character-render').toDataURL()");
+      const canvasPixels=decodePng(Buffer.from(canvasPng.slice(canvasPng.indexOf(',')+1),'base64'));
+      const painted=canvasPixels.channels===4&&canvasPixels.data.some((value,index)=>index%4===3&&value===255);
+      assert.equal(painted,true,'background-rasterized artwork contributes opaque pixels to the visible canvas');
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
       await ev(`instance.destroy();instance=mountCollectibleCard(document.querySelector('.face'),{family:'claude',tier:'UR',usage:'12.34亿'})`);
-      await waitFor('document.querySelector(".card-size")?.dataset.viewportRule === "card-boundary"', 'interruption card ready');
+      await waitFor('document.querySelector(".card-size")?.dataset.viewportRule === "card-boundary" && document.querySelector(".card-size")?.dataset.rasterMode === "worker"', 'interruption card and raster ready');
       const interruptedHome=await ev(`document.querySelector('.card-controller').getBoundingClientRect().toJSON()`);
       // Wall time since click doesn't guarantee Chromium has painted a rotated
       // frame. Dispatch Escape in the same frame in which we sample its pose.
@@ -1025,7 +1412,7 @@ const intervals = (times) => times.slice(1).map((time, index) => time - times[in
       await sleep(60);
       assert.equal(await ev(`document.querySelectorAll('.ust-card-runtime').length`),0,'unmount while moving removes the persistent 3D surface');
       await ev(`instance=mountCollectibleCard(document.querySelector('.face'),{family:'deepseek',tier:'UR',usage:'12.34亿'})`);
-      await waitFor('document.querySelector(".card-size")?.dataset.viewportRule === "card-boundary"','final card remount');
+      await waitFor('document.querySelector(".card-size")?.dataset.viewportRule === "card-boundary" && document.querySelector(".card-size")?.dataset.rasterMode === "worker"','final card and raster remount');
       const timingRatio = hoverMotion.clipP50 && hoverMotion.rafP50 ? hoverMotion.clipP50 / hoverMotion.rafP50 : Infinity;
       console.log('cards-browser clip sync ratio:', timingRatio.toFixed(2), '(clip/rAF p50)');
       if (focus === 'all' || focus === 'viewport') {

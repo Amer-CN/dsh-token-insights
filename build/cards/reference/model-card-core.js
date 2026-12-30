@@ -272,6 +272,7 @@
     context.putImageData(image, 0, 0);
     // Keep inherited CSS values short: data URLs make every light/clip update
     // carry hundreds of KB through style recalculation. The PNG pixels are identical.
+    if (!isLive) return canvas.convertToBlob({ type: 'image/png' });
     const blob = await new Promise((resolve, reject) => canvas.toBlob(value => {
       if (value) resolve(value);
       else reject(new Error('Cannot encode reflectance mask'));
@@ -281,9 +282,8 @@
   }
   // The card uses the full native PNG. Keep white fibres and pigmented satin
   // separate so the two moving bands can change colour without bleaching ink.
-  function paintGeminiMasks(image, source, pearl, gloss) {
-    const width = image.naturalWidth, height = image.naturalHeight;
-    const [cx, cy, rx, ry] = image.dataset.face.split(' ').map(Number);
+  function paintGeminiMasks(width, height, faceBox, source, pearl, gloss) {
+    const [cx, cy, rx, ry] = faceBox.split(' ').map(Number);
     for (let y = 0; y < height; y++) {
       const v = y / height;
       for (let x = 0; x < width; x++) {
@@ -307,11 +307,12 @@
       }
     }
   }
-  async function reflectanceMasks(image, material, isLive) {
+  async function reflectanceMasks(image, material, isLive, faceBox = image.dataset?.face) {
     const gemini = material.setting === 'gemini';
-    const width = gemini ? image.naturalWidth : 360;
-    const height = Math.round(width * image.naturalHeight / image.naturalWidth);
-    const canvas = document.createElement('canvas');
+    const naturalWidth = image.naturalWidth || image.width;
+    const width = gemini ? naturalWidth : 360;
+    const height = Math.round(width * (image.naturalHeight || image.height) / naturalWidth);
+    const canvas = isLive ? document.createElement('canvas') : new OffscreenCanvas(width, height);
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d', { willReadFrequently: true });
@@ -320,9 +321,9 @@
     const pearl = context.createImageData(width, height);
     const gloss = context.createImageData(width, height);
     if (gemini) {
-      paintGeminiMasks(image, source, pearl, gloss);
+      paintGeminiMasks(width, height, faceBox, source, pearl, gloss);
     } else {
-      const [faceX, faceY, faceRx, faceRy] = (image.dataset.face || '0 0 0 0').split(' ').map(Number);
+      const [faceX, faceY, faceRx, faceRy] = (faceBox || '0 0 0 0').split(' ').map(Number);
       for (let y = 0; y < height; y += 1) {
         for (let x = 0; x < width; x += 1) {
           const index = (y * width + x) * 4;
@@ -349,9 +350,31 @@
     try {
       return { pearl: pearlUrl, gloss: await alphaUrl(context, canvas, gloss, isLive) };
     } catch (error) {
-      URL.revokeObjectURL(pearlUrl);
+      if (isLive) URL.revokeObjectURL(pearlUrl);
       throw error;
     }
+  }
+  // Cache immutable PNGs only. Mounted cards own and release their own URLs.
+  function maskSource() {
+    return ['const smooth = ' + smooth + ';', alphaUrl, paintGeminiMasks, reflectanceMasks].join('\n');
+  }
+  async function materialMasks(image, material, live) {
+    if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') {
+      return reflectanceMasks(image, material, live);
+    }
+    const key = [image.currentSrc || image.src, image.dataset.face, material.setting].join('|');
+    let pending = maskCache.get(key);
+    if (!pending) {
+      pending = processImage(image, { setting: material.setting, face: image.dataset.face });
+      if (maskCache.size >= 8) maskCache.delete(maskCache.keys().next().value);
+      maskCache.set(key, pending);
+    }
+    const blobs = await pending;
+    if (!blobs && maskCache.get(key) === pending) maskCache.delete(key);
+    if (!live()) return null;
+    // Hosts that block blob workers still support the original canvas path.
+    if (!blobs) return reflectanceMasks(image, material, live);
+    return { pearl: URL.createObjectURL(blobs.pearl), gloss: URL.createObjectURL(blobs.gloss) };
   }
   let maskGeneration = 0;
   let materialsDisposed = false;
@@ -386,7 +409,7 @@
       const build = async () => {
         if (!live()) return;
         try {
-          const masks = await reflectanceMasks(image, material, live);
+          const masks = await materialMasks(image, material, live);
           if (!live()) { release(masks); return; }
           for (const target of targets) {
             target.style.setProperty('--map-pearl', `url("${masks.pearl}")`);
@@ -426,5 +449,5 @@
     targetsByModel.clear();
   }
 
-  window.ModelCard = { TIERS, DEPTHS, tierOf, depthOf, materialOf, mountCard, applyTier, writeLight, installMaterials, disposeMaterials };
+  window.ModelCard = { TIERS, DEPTHS, tierOf, depthOf, materialOf, mountCard, applyTier, writeLight, installMaterials, disposeMaterials, maskSource };
 })();

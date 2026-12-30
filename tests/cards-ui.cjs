@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { createHarness } = require('./client-harness.cjs');
 const LEGACY_SORT_KEY = 'zcode-usage-stats:album-sort:v1';
 const NEW_SORT_KEY = 'dsh-token-insights:album-sort:v1';
-const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
+const view = () => ({ algorithm: 'adaptive-v2', base: 100, error: null, cards: [
   { key: 'glm', label: 'GLM', tier: 'N', artwork: false, total: 1500, activeDays: 15, equivDays: 15,
-    next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+    next: { tier: 'R', days: 6, equiv: 4, ready: true } },
   { key: 'qwen', label: 'Qwen', tier: 'N', artwork: false, total: 10, activeDays: 1, equivDays: .1,
-    next: { tier: 'R', days: 7, equiv: 5, ready: false } },
+    next: { tier: 'R', days: 6, equiv: 4, ready: false } },
 ] });
 (async () => {
   const sortHarness = createHarness();
@@ -69,18 +69,18 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   const ready = createHarness();
   const renderNode = ready.renderer.renderNode;
   ready.renderer.renderNode = function(node, location) {
-    if (node?.props?.className === 'ust-card-face') node = { ...node, props: { ...node.props, ref: null } };
+    if (String(node?.props?.className || '').startsWith('ust-card-face')) node = { ...node, props: { ...node.props, ref: null } };
     return renderNode.call(this, node, location);
   };
   const readyCards = { ...view(), cards: [...view().cards,
     { key: 'gpt', label: 'GPT', tier: 'N', artwork: true, total: 14700, activeDays: 210, equivDays: 210,
-      next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+      next: { tier: 'R', days: 6, equiv: 4, ready: true } },
   ] };
   ready.setResponder((req) => {
     if (req.path === '/api/usage-stats') return { status: 200, body: { ...ready.summaryBody(), cards: readyCards } };
     if (req.path === '/api/usage-stats/cards/upgrade') {
       readyCards.cards = readyCards.cards.map((card) => card.key === 'gpt'
-        ? { ...card, tier: 'R', next: { tier: 'SR', days: 15, equiv: 15, ready: true } } : card);
+        ? { ...card, tier: 'R', next: { tier: 'SR', days: 13, equiv: 12, ready: true } } : card);
       return { status: 200, body: { ok: true, cards: readyCards } };
     }
     return undefined;
@@ -105,18 +105,18 @@ const view = () => ({ algorithm: 'adaptive-v1', base: 100, error: null, cards: [
   const readyKimi = createHarness();
   const renderKimiNode = readyKimi.renderer.renderNode;
   readyKimi.renderer.renderNode = function(node, location) {
-    if (node?.props?.className === 'ust-card-face') node = { ...node, props: { ...node.props, ref: null } };
+    if (String(node?.props?.className || '').startsWith('ust-card-face')) node = { ...node, props: { ...node.props, ref: null } };
     return renderKimiNode.call(this, node, location);
   };
   const kimiCards = { ...view(), cards: [...view().cards,
     { key: 'kimi', label: 'Kimi', tier: 'N', artwork: true, total: 10500, activeDays: 150, equivDays: 150,
-      next: { tier: 'R', days: 7, equiv: 5, ready: true } },
+      next: { tier: 'R', days: 6, equiv: 4, ready: true } },
   ] };
   readyKimi.setResponder((req) => {
     if (req.path === '/api/usage-stats') return { status: 200, body: { ...readyKimi.summaryBody(), cards: kimiCards } };
     if (req.path === '/api/usage-stats/cards/upgrade') {
       kimiCards.cards = kimiCards.cards.map((card) => card.key === 'kimi'
-        ? { ...card, tier: 'R', next: { tier: 'SR', days: 15, equiv: 15, ready: true } } : card);
+        ? { ...card, tier: 'R', next: { tier: 'SR', days: 13, equiv: 12, ready: true } } : card);
       return { status: 200, body: { ok: true, cards: kimiCards } };
     }
     return undefined;
